@@ -17,8 +17,8 @@
 'use strict';
 
 /* ---------------- Configuración (una sola línea) ---------------- */
-const API_BASE = 'http://localhost:8081';   // servidor Java del grupo (taller: puerto 8081)
-const DEMO_SIN_BACKEND = true;              // ⬅️ cámbialo a false cuando el API esté listo
+const API_BASE = 'http://localhost:8085';   // servidor Java del grupo (8081 en la entrega; 8085 en pruebas locales)
+const DEMO_SIN_BACKEND = false;              // ⬅️ cámbialo a false cuando el API esté listo
 const INTERVALO_POLLING_MS = 3000;          // consultar estado cada 3 segundos (contrato PagaYa)
 const TIEMPO_DEMO_MS = 8000;                // en demo: el cobro se "aprueba" a los ~8 s
 

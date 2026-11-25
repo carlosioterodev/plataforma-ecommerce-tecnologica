@@ -1,0 +1,32 @@
+# ---------------- Secretos y configuración real ----------------
+# La API Key y la URL de PagaYa viven SOLO en el servidor.
+g6-backend/tienda-g6.properties
+**/tienda-g6.properties
+!**/tienda-g6.properties.example
+**/pagaya.properties
+**/tienda.properties
+*.key
+*.pem
+
+# PagaYa y la Tienda Modelo son del docente: se ejecutan desde su kit,
+# no se versionan (sus SQL de ejemplo contienen API Keys de otros grupos).
+pagaya-api/
+
+# ---------------- Compilados y dependencias ----------------
+*.class
+build/
+out/
+target/
+*.jar
+!g6-backend/lib/*.jar
+
+# ---------------- Sistema operativo / editor ----------------
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# ---------------- Copias de la PagaYa del docente ----------------
+# El kit incluye su propio código; no versionamos resultados de ejecución.
+*.log

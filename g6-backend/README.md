@@ -1,0 +1,117 @@
+# G6 Backend · Servidor del comercio (Grupo 6 · Tienda de Tecnología)
+
+Backend Java del grupo 6 para el proyecto de Programación V (UNACHI).
+Integra el pago con **PagaYa** (billetera simulada del docente) siguiendo el
+patrón cliente-servidor y el contrato `CONTRATO-PAGAYA.md`.
+
+```
+[Página web G6] --HTTP--> [Este servidor :8081] --HTTP + X-Api-Key--> [PagaYa :8080]
+web/index.html            esta aplicación (Java)        pagaya-api.jar del docente
+```
+
+La página web **nunca** habla con PagaYa: solo con este servidor. La API Key
+vive únicamente en `tienda-g6.properties`.
+
+## Estructura (misma capas que la tienda-modelo del kit)
+
+```
+g6-backend/
+├── src/pa/ac/unachi/g6/
+│   ├── TiendaG6.java              Servidor HTTP 8081 + página web estática
+│   ├── controller/PedidoController   Rutas API propias (contrato del frontend)
+│   ├── service/PedidoService         Reglas propias (stock) + coordinación del pago
+│   ├── integracion/PagaYaCliente     ÚNICA clase que habla con PagaYa
+│   ├── repository/PedidoRepository   JDBC sobre PostgreSQL (pedido + líneas + stock)
+│   ├── repository/InventarioRepository  Catálogo, validación de stock y alertas
+│   ├── model/Pedido.java             Estado espeja el cobro de PagaYa
+│   ├── model/ItemPedido.java         Línea del carrito con precio del servidor
+│   ├── http/ · exception/ · util/    Base HTTP, errores y JSON (del kit)
+├── web/                        Copia del frontend con DEMO_SIN_BACKEND = false
+├── sql/                        00-crear-base.sql · 01-esquema.sql · 02-inventario.sql
+├── lib/                        postgresql-42.7.14.jar (driver JDBC)
+├── tienda-g6.properties        Puerto, PagaYa, API Key y base de datos
+├── compilar.sh · iniciar.sh
+```
+
+## 1. Preparar la base de datos (una sola vez)
+
+El PostgreSQL del Docker escucha en `localhost:5433` (usuario `pagaya`,
+clave `pagaya2026`). Con DBeaver o psql:
+
+```bash
+psql -h localhost -p 5433 -U pagaya -d pagaya -f sql/00-crear-base.sql
+psql -h localhost -p 5433 -U pagaya -d tienda_g6 -f sql/01-esquema.sql
+psql -h localhost -p 5433 -U pagaya -d tienda_g6 -f sql/02-inventario.sql
+```
+
+`02-inventario.sql` siembra los 18 productos con su stock y es idempotente
+(`ON CONFLICT DO NOTHING`). Si ya tenías la base anterior, basta con ejecutar
+`01-esquema.sql` y `02-inventario.sql`: crean las tablas nuevas sin borrar pedidos.
+
+## 2. Compilar y encender
+
+```bash
+./compilar.sh     # genera tienda-g6.jar (requiere el driver en lib/)
+./iniciar.sh      # java -jar tienda-g6.jar (lee tienda-g6.properties)
+```
+
+## 3. Probar el flujo completo
+
+1. Enciende PagaYa (Docker): `docker compose up -d` en `pagaya-docker` → API en `:8090`, billetera en `http://localhost:8090/billetera`.
+2. Enciende este backend → web de la tienda en `http://localhost:8081`.
+3. Compra en la tienda, escribe `60000001` (PIN `1234` en la billetera) y paga.
+4. El backend crea el cobro (`POST /api/cobros` con `Idempotency-Key: g6-{referencia}`),
+   el frontend consulta `GET /api/pedidos/{id}` cada 3 s y el modal pasa a **PAGADO**.
+
+## API propia (contrato con el frontend)
+
+| Método | Ruta | Qué hace | Éxito | Errores |
+| --- | --- | --- | --- | --- |
+| GET | `/api/salud` | Estado del backend y de la conexión con PagaYa | 200 | — |
+| GET | `/api/productos` | Catálogo real con `stock` disponible, `reservado` y `stockBajo` | 200 lista | 503 |
+| POST | `/api/pedidos` | Crear pedido + cobro `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}` | 201 `{id, estado:"PENDIENTE"}` | 400, 422, 503 |
+| GET | `/api/pedidos/{id}` | Consultar pedido (verifica el pago en PagaYa) | 200 `{id, estado, monto}` | 404 |
+| GET | `/api/pedidos` | Últimos 100 pedidos (panel interno) | 200 | 503 |
+| POST | `/api/pedidos/{id}/cancelar` | Anular (pendiente) o reembolsar (pagado) | 200 | 404, 409, 503 |
+
+El formato único de error es el mismo del contrato de PagaYa
+(`{timestamp, status, error, mensaje, ruta, detalles}`).
+
+## Regla propia del negocio: inventario con stock reservado
+
+Es la funcionalidad que distingue al Grupo 6. El cliente envía
+`items:[{id,cantidad}]`; el **servidor** valida contra la tabla `producto`,
+toma el precio de su base (ignora el `monto` del navegador) y aparta las
+unidades en la misma transacción en que crea el pedido:
+
+```
+disponible = stock - reservado
+
+PENDIENTE  -> reservado += cantidad        (el cobro está en la billetera)
+PAGADO     -> stock -= cantidad; reservado -= cantidad
+RECHAZADO / VENCIDO / ANULADO -> reservado -= cantidad  (se devuelve al local)
+REEMBOLSADO -> stock += cantidad           (el cliente recuperó su dinero)
+```
+
+`stockBajo` se calcula como `disponible <= umbral_alerta` (por defecto 3) y
+llega en `GET /api/productos`; la tarjeta del producto muestra `⚠️ stock bajo`.
+Los cambios de estado y el ajuste de stock ocurren juntos en `PedidoRepository`
+con `SELECT ... FOR UPDATE`, así que no se vende de más ni se descuenta dos veces.
+
+## Cambiar al servidor del docente (día de la entrega)
+
+En `tienda-g6.properties` solo cambian dos líneas:
+
+```properties
+pagaya.url=http://IP-DEL-DOCENTE:8080
+pagaya.apiKey=<la clave que asigne el docente>
+```
+
+## Estados del pedido (espejan el cobro de PagaYa)
+
+```
+PENDIENTE ──cliente aprueba──> PAGADO ──comercio reembolsa──> REEMBOLSADO
+    ├── cliente rechaza ──> RECHAZADO
+    ├── comercio anula  ──> ANULADO
+    └── pasan 10 min    ──> VENCIDO
+```

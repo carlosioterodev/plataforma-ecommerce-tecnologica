@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>G6 TechStore · Tienda de Tecnología · Pagos con PagaYa</title>
+  <meta name="description" content="Tienda de artículos tecnológicos con pago mediante la billetera digital PagaYa">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/estilos.css">
+  <link rel="stylesheet" href="css/responsive.css">
+</head>
+<body>
+
+  <!-- ====================== CABECERA ====================== -->
+  <header class="cabecera">
+    <div class="cabecera__interior">
+      <a class="logo" href="#" id="logo">
+        <span class="logo__cuadro">G6</span>
+        <span class="logo__texto">Tech<span>Store</span></span>
+      </a>
+
+      <div class="buscador">
+        <input type="search" id="buscador" placeholder="Buscar producto, marca (ej.'Sony')…"
+               aria-label="Buscar productos">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>
+        </svg>
+      </div>
+
+      <button class="boton-carrito" id="btnCarrito" aria-label="Abrir carrito">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/>
+          <path d="M2 3h3l2.6 12.6a1.7 1.7 0 0 0 1.7 1.4h9.4a1.7 1.7 0 0 0 1.6-1.2L22 8H6"/>
+        </svg>
+        <span class="boton-carrito__conteo" id="contadorCarrito">0</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ====================== CATEGORÍAS ====================== -->
+  <nav class="categorias" id="barraCategorias" aria-label="Filtrar por categoría"></nav>
+
+  <!-- ====================== CATÁLOGO ====================== -->
+  <main class="principal">
+    <section class="portada">
+      <div>
+        <h1>Soluciones <span class="destacado">tecnológicas</span> para cada necesidad</h1>
+        <p>Laptops, celulares, audio y accesorios de marcas reales. Paga en segundos con tu
+          <strong>billetera PagaYa</strong> — sin tarjetas, sin filas.</p>
+        <div class="portada__pagos">
+          <span class="chipo-pago chipo-pago--pagaya">⚡ Pagos con PagaYa</span>
+          <span class="chipo-pago">✅ Entrega en tienda</span>
+          <span class="chipo-pago">🛡️ Garantía incluida</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="catalogo">
+      <div class="catalogo__cabecera">
+        <h2 id="tituloCatalogo">Todos los productos</h2>
+        <span class="catalogo__conteo" id="conteoProductos"></span>
+      </div>
+      <div class="catalogo__rejilla" id="rejillaProductos"></div>
+      <p class="catalogo__vacio oculto" id="mensajeVacio">🔍 No encontramos productos con esa búsqueda.</p>
+    </section>
+  </main>
+
+  <!-- ====================== CHECKOUT ====================== -->
+  <section class="panel-checkout oculto" id="panelCheckout" aria-hidden="true">
+    <div class="panel-checkout__tarjeta">
+      <div class="panel-checkout__cabecera">
+        <h2>Finalizar compra</h2>
+        <button class="boton-x" id="btnCerrarCheckout" aria-label="Cerrar checkout">✕</button>
+      </div>
+
+      <div class="checkout__columnas">
+        <!-- Resumen -->
+        <div class="checkout__resumen">
+          <h3>Tu pedido</h3>
+          <ul class="lista-resumen" id="listaResumen"></ul>
+          <div class="fila-total">
+            <span>Total a pagar</span>
+            <strong id="totalResumen">B/. 0.00</strong>
+          </div>
+        </div>
+
+        <!-- Datos del cliente -->
+        <form class="checkout__form" id="formCheckout" novalidate>
+          <h3>Datos para el cobro</h3>
+
+          <div class="campo">
+            <label for="campoNombre">Nombre completo</label>
+            <input type="text" id="campoNombre" autocomplete="name" placeholder="Ej.: Ana Pérez">
+            <small class="campo__error" id="errorNombre"></small>
+          </div>
+
+          <div class="campo">
+            <label for="campoTelefono">Teléfono PagaYa <span class="ayuda">(8 dígitos que empiezan en 6)</span></label>
+            <input type="tel" id="campoTelefono" inputmode="numeric" maxlength="9" autocomplete="tel"
+                   placeholder="Ej.: 60000001">
+            <small class="campo__error" id="errorTelefono"></small>
+          </div>
+
+          <div class="campo">
+            <label for="campoNota">Nota para la tienda <span class="ayuda">(opcional)</span></label>
+            <textarea id="campoNota" rows="2" maxlength="120" placeholder="Ej.: lo retiro mañana en la tarde"></textarea>
+          </div>
+
+          <p class="aviso-pagaya">
+            <span>⚡</span> Al confirmar enviaremos un cobro a tu billetera PagaYa.
+            Tendrás <strong>10 minutos</strong> para aprobarlo desde la aplicación.
+          </p>
+
+          <button type="submit" class="boton-principal" id="btnPagar">
+            <span>⚡ Pagar con PagaYa</span>
+            <small id="btnPagarMonto">B/. 0.00</small>
+          </button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====================== MODAL DE PAGO PAGAYA ====================== -->
+  <div class="modal-pago oculto" id="modalPago" role="dialog" aria-modal="true" aria-labelledby="modalTitulo">
+    <div class="modal-pago__tarjeta">
+      <div class="modal-pago__logo">
+        <span class="logo__cuadro logo__cuadro--grande">⚡</span>
+        <h2 id="modalTitulo">Pago con PagaYa</h2>
+      </div>
+
+      <div class="modal-pago__monto" id="modalMonto">B/. 0.00</div>
+      <div class="modal-pago__detalle" id="modalDetalle">Cobro #— · G6 Tienda de Tecnología</div>
+
+      <div class="modal-pago__estado" id="modalEstado">
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="modalMensaje">Esperando la aprobación del cliente en su billetera…</p>
+      </div>
+
+      <div class="modal-pago__pasos">
+        <div class="paso"><span>1</span> Se creó el cobro en PagaYa</div>
+        <div class="paso paso--activo" id="pasoAprobar"><span>2</span> Cliente aprueba en la Billetera</div>
+        <div class="paso" id="pasoPagado"><span>3</span> Pago confirmado</div>
+      </div>
+
+      <button class="link-secundario" id="btnCerrarModal">Cerrar</button>
+      <p class="modal-pago__ayuda">¿Problemas? El cobro <strong>vence solo</strong> en 10 minutos y no se cobra nada.</p>
+    </div>
+  </div>
+
+  <!-- ====================== PANEL DEL CARRITO (deslizable) ====================== -->
+  <aside class="panel-carrito oculto" id="panelCarrito"></aside>
+
+  <!-- ====================== AVISOS FLOTANTES ====================== -->
+  <div class="zona-avisos" id="zonaAvisos" aria-live="polite"></div>
+
+  <!-- ====================== PIE ====================== -->
+  <footer class="pie">
+    <p><strong>G6 TechStore</strong> · Proyecto Programación V — UNACHI · Grupo 6</p>
+    <p>Arquitectura cliente-servidor · Pagos procesados con <span class="pie__pagaya">PagaYa</span> (dinero ficticio)</p>
+  </footer>
+
+  <!-- ===== Scripts en orden: catálogo.js nada más arranca; el resto usa ids del DOM ===== -->
+  <script src="js/catalogo.js"></script>
+  <script src="js/carrito.js"></script>
+  <script src="js/validaciones.js"></script>
+  <script src="js/pagaya.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

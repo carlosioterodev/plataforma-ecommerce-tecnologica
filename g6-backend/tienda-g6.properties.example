@@ -1,0 +1,25 @@
+# ===================== G6 TechStore · CONFIGURACIÓN DE EJEMPLO =====================
+# Copiar este archivo como tienda-g6.properties y rellenar los valores reales.
+# El archivo real (con la API Key) NO se sube a Git: está excluido en .gitignore.
+# Nunca pongas la API Key en el código, en la página web ni en el repositorio.
+
+# Puerto del backend del grupo.
+# Entrega / contrato con el frontend: 8081.
+# En pruebas locales se puede usar 8085 si XAMPP ocupa el 8081 (ajustar
+# también API_BASE en web/js/pagaya.js).
+puerto=8081
+
+# URL de PagaYa.
+#  - Pruebas locales (Docker del kit): http://localhost:8090
+#  - Día de la entrega (servidor del docente): http://IP-DEL-DOCENTE:8080
+pagaya.url=http://IP-DEL-DOCENTE:8080
+
+# API Key del comercio G6 Tienda de Tecnología: la entrega el docente en clase.
+pagaya.apiKey=PEGAR-AQUI-LA-API-KEY-DEL-DOCENTE
+
+# Base de datos propia del grupo.
+# El kit usa PostgreSQL en Docker en el puerto 5433; si se migra a MariaDB/MySQL,
+# cambiar el driver y el prefijo jdbc (ver README).
+db.url=jdbc:postgresql://localhost:5433/tienda_g6
+db.usuario=pagaya
+db.clave=CAMBIAR-CLAVE-LOCAL

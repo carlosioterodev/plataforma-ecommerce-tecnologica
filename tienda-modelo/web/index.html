@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tienda Modelo · paga con PagaYa</title>
+<style>
+  /* Cliente web de la Tienda. Solo habla con SU servidor (/api/...), nunca directamente con PagaYa. */
+  :root { --fondo:#F5F4F0; --tarjeta:#fff; --tinta:#1B2330; --suave:#5B6573; --borde:#E0DDD5;
+          --marca:#2B4C7E; --pagaya:#0E7C66; --error:#B42318; --ok:#1E7A4C; --aviso:#8A5A00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 "Segoe UI", Arial, sans-serif; background:var(--fondo); color:var(--tinta); }
+  header { background:var(--marca); color:#fff; padding:16px 24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+  header h1 { margin:0; font-size:20px; }
+  header span { font-size:14px; opacity:.85; }
+  main { max-width:1100px; margin:0 auto; padding:24px 16px 48px; display:grid; grid-template-columns:1.4fr 1fr; gap:20px; }
+  section { background:var(--tarjeta); border:1px solid var(--borde); border-radius:12px; padding:20px; }
+  section.ancho { grid-column:1 / -1; }
+  h2 { margin:0 0 14px; font-size:18px; }
+  .catalogo { display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:12px; }
+  .producto { border:1px solid var(--borde); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:6px; }
+  .producto .precio { font-size:20px; font-weight:700; }
+  .producto .stock { font-size:13px; color:var(--suave); }
+  button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--marca); background:var(--marca); color:#fff; cursor:pointer; }
+  button.secundario { background:#fff; color:var(--marca); }
+  button.pagaya { background:var(--pagaya); border-color:var(--pagaya); width:100%; padding:12px; font-weight:600; }
+  button:disabled { opacity:.45; cursor:default; }
+  .linea { display:flex; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid var(--borde); }
+  .total { display:flex; justify-content:space-between; font-size:20px; font-weight:700; margin:14px 0; }
+  label { display:block; font-size:14px; color:var(--suave); margin:8px 0 4px; }
+  input { width:100%; padding:10px; font:inherit; border:1px solid var(--borde); border-radius:8px; }
+  .mensaje { margin-top:12px; padding:10px 12px; border-radius:8px; display:none; }
+  .mensaje.ok { display:block; background:#E6F4EC; color:#14532D; }
+  .mensaje.error { display:block; background:#FDECEA; color:#8A1C12; }
+  .mensaje.espera { display:block; background:#FFF4DB; color:#5C3D00; }
+  .mensaje ul { margin:6px 0 0 18px; padding:0; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  th { text-align:left; color:var(--suave); border-bottom:2px solid var(--borde); padding:6px 8px; }
+  td { border-bottom:1px solid var(--borde); padding:8px; }
+  .estado { font-weight:600; }
+  .vacio { color:var(--suave); font-style:italic; }
+  @media (max-width: 820px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tienda Modelo</h1>
+  <span id="conexion">Comprobando conexión…</span>
+</header>
+<main>
+  <section>
+    <h2>Catálogo</h2>
+    <div class="catalogo" id="catalogo"><p class="vacio">Cargando…</p></div>
+  </section>
+
+  <section>
+    <h2>Su compra</h2>
+    <div id="carrito"><p class="vacio">Agregue productos del catálogo.</p></div>
+    <div class="total"><span>Total</span><span id="total">B/. 0.00</span></div>
+    <label for="telefono">Celular con PagaYa</label>
+    <input id="telefono" placeholder="6000-0001" inputmode="numeric" maxlength="9">
+    <p style="margin:12px 0 0"><button type="button" class="pagaya" id="pagar" disabled>Pagar con PagaYa</button></p>
+    <div class="mensaje" id="mensajePago" role="status"></div>
+  </section>
+
+  <section class="ancho">
+    <h2>Pedidos</h2>
+    <table>
+      <thead><tr><th>Pedido</th><th>Detalle</th><th>Total</th><th>Estado</th><th>Cobro PagaYa</th><th></th></tr></thead>
+      <tbody id="pedidos"><tr><td colspan="6" class="vacio">Sin pedidos.</td></tr></tbody>
+    </table>
+    <div class="mensaje" id="mensajePedidos" role="status"></div>
+  </section>
+</main>
+
+<script>
+/* ---------------- Capa de acceso al servidor de la Tienda ---------------- */
+async function llamar(metodo, ruta, cuerpo) {
+  const op = { method: metodo, headers: {} };
+  if (cuerpo !== undefined) { op.headers["Content-Type"] = "application/json"; op.body = JSON.stringify(cuerpo); }
+  let r;
+  try { r = await fetch(ruta, op); }
+  catch (e) { throw { status: 0, mensaje: "No hay conexión con el servidor de la Tienda.", detalles: [] }; }
+  const datos = await r.json();
+  if (!r.ok) throw { status: r.status, mensaje: datos.mensaje, detalles: datos.detalles || [] };
+  return datos;
+}
+const api = {
+  salud:     () => llamar("GET", "/api/salud"),
+  productos: () => llamar("GET", "/api/productos"),
+  pedidos:   () => llamar("GET", "/api/pedidos"),
+  pedido:    id => llamar("GET", "/api/pedidos/" + id),
+  crear:     datos => llamar("POST", "/api/pedidos", datos),
+  cancelar:  id => llamar("POST", "/api/pedidos/" + id + "/cancelar")
+};
+
+/* ---------------- Capa de presentación ---------------- */
+const $ = id => document.getElementById(id);
+const dinero = n => "B/. " + Number(n).toFixed(2);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const NOMBRES = { ESPERANDO_PAGO: "Esperando pago", PAGADO: "Pagado", CANCELADO: "Cancelado", REEMBOLSADO: "Reembolsado" };
+let productos = [], carrito = {}, espera = null;
+
+function mensaje(id, tipo, texto, detalles) {
+  $(id).className = "mensaje " + tipo;
+  $(id).innerHTML = esc(texto) + (detalles && detalles.length ? "<ul>" + detalles.map(d => "<li>" + esc(d) + "</li>").join("") + "</ul>" : "");
+}
+
+function pintarCatalogo() {
+  $("catalogo").innerHTML = productos.map(p =>
+    "<div class='producto'><strong>" + esc(p.nombre) + "</strong><span class='precio'>" + dinero(p.precio) + "</span>" +
+    "<span class='stock'>" + (p.stock > 0 ? p.stock + " disponibles" : "Agotado") + "</span>" +
+    "<button type='button' class='secundario' data-agregar='" + p.id + "'" + ((carrito[p.id] || 0) >= p.stock ? " disabled" : "") + ">Agregar</button></div>").join("");
+}
+
+function pintarCarrito() {
+  const ids = Object.keys(carrito).filter(id => carrito[id] > 0);
+  let total = 0;
+  $("carrito").innerHTML = ids.length ? ids.map(id => {
+    const p = productos.find(x => x.id == id), sub = p.precio * carrito[id];
+    total += sub;
+    return "<div class='linea'><span>" + carrito[id] + " × " + esc(p.nombre) + "</span><span>" + dinero(sub) +
+      " <button type='button' class='secundario' data-quitar='" + id + "' aria-label='Quitar'>−</button></span></div>";
+  }).join("") : "<p class='vacio'>Agregue productos del catálogo.</p>";
+  $("total").textContent = dinero(total);
+  $("pagar").disabled = !ids.length || espera !== null;
+  pintarCatalogo();
+}
+
+async function cargar() {
+  try {
+    const s = await api.salud();
+    $("conexion").textContent = s.pagaYa === "OK" ? "Conectada a PagaYa" : "PagaYa sin respuesta";
+    productos = await api.productos();
+    pintarCarrito();
+    pintarPedidos(await api.pedidos());
+  } catch (e) { $("conexion").textContent = "Sin conexión con la Tienda"; }
+}
+
+function pintarPedidos(lista) {
+  $("pedidos").innerHTML = lista.length ? lista.map(p =>
+    "<tr><td>PED-" + p.id + "</td><td>" + esc(p.items.map(i => i.cantidad + " × " + i.nombre).join(", ")) + "</td><td>" + dinero(p.total) +
+    "</td><td class='estado'>" + NOMBRES[p.estado] + "</td><td>" + (p.cobroPagaYa ? "#" + p.cobroPagaYa : "—") + "</td><td>" +
+    (p.estado === "ESPERANDO_PAGO" || p.estado === "PAGADO" ? "<button type='button' class='secundario' data-cancelar='" + p.id + "'>" +
+      (p.estado === "PAGADO" ? "Devolver" : "Cancelar") + "</button>" : "") + "</td></tr>").join("")
+    : "<tr><td colspan='6' class='vacio'>Sin pedidos.</td></tr>";
+}
+
+/* Consulta periódica (polling): pregunta cada 3 s hasta que el pedido deja de esperar pago. */
+function esperarPago(pedido) {
+  espera = setInterval(async () => {
+    try {
+      const p = await api.pedido(pedido.id);
+      if (p.estado === "PAGADO") { terminarEspera(); mensaje("mensajePago", "ok", "¡Pago recibido! Pedido PED-" + p.id + " confirmado."); carrito = {}; }
+      else if (p.estado !== "ESPERANDO_PAGO") { terminarEspera(); mensaje("mensajePago", "error", "El pago no se completó (rechazado o vencido). El pedido PED-" + p.id + " se canceló."); }
+    } catch (e) { /* error momentáneo: se vuelve a intentar en el siguiente ciclo */ }
+  }, 3000);
+}
+async function terminarEspera() {
+  clearInterval(espera); espera = null;
+  productos = await api.productos(); pintarCarrito(); pintarPedidos(await api.pedidos());
+}
+
+$("catalogo").addEventListener("click", ev => {
+  const id = ev.target.getAttribute("data-agregar");
+  if (id) { carrito[id] = (carrito[id] || 0) + 1; pintarCarrito(); }
+});
+$("carrito").addEventListener("click", ev => {
+  const id = ev.target.getAttribute("data-quitar");
+  if (id) { carrito[id]--; pintarCarrito(); }
+});
+
+$("pagar").addEventListener("click", async () => {
+  const items = Object.keys(carrito).filter(id => carrito[id] > 0).map(id => ({ productoId: Number(id), cantidad: carrito[id] }));
+  try {
+    $("pagar").disabled = true;
+    const p = await api.crear({ telefonoCliente: $("telefono").value, items: items });
+    mensaje("mensajePago", "espera", "Abra su billetera PagaYa y apruebe el cobro #" + p.cobroPagaYa + " por " + dinero(p.total) +
+      ". Tiene hasta las " + p.pagoVenceEn.slice(11, 16) + ". Esperando confirmación…");
+    pintarPedidos(await api.pedidos());
+    productos = await api.productos(); pintarCatalogo();
+    esperarPago(p);
+  } catch (e) {
+    $("pagar").disabled = false;
+    mensaje("mensajePago", "error", (e.status ? "Error " + e.status + ": " : "") + e.mensaje, e.detalles);
+  }
+});
+
+$("pedidos").addEventListener("click", async ev => {
+  const id = ev.target.getAttribute("data-cancelar");
+  if (!id || !confirm("¿Cancelar el pedido PED-" + id + "? Si ya está pagado se devolverá el dinero.")) return;
+  try {
+    const p = await api.cancelar(id);
+    if (espera) terminarEspera();
+    mensaje("mensajePedidos", "ok", "Pedido PED-" + p.id + ": " + NOMBRES[p.estado] + ".");
+  } catch (e) { mensaje("mensajePedidos", "error", "Error " + e.status + ": " + e.mensaje); }
+  productos = await api.productos(); pintarCarrito(); pintarPedidos(await api.pedidos());
+});
+
+cargar();
+</script>
+</body>
+</html>

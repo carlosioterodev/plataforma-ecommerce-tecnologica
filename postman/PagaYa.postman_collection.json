@@ -1,0 +1,471 @@
+{
+  "info": {
+    "name": "PagaYa · billetera simulada (Programación V)",
+    "description": "Cambie baseUrl por la IP del docente y apiKey por la de su grupo. El dinero es ficticio.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "apiKey",
+      "value": "pya_<REDACTED>"
+    },
+    {
+      "key": "adminKey",
+      "value": "cambie-esta-clave"
+    },
+    {
+      "key": "telefono",
+      "value": "60000001"
+    },
+    {
+      "key": "pin",
+      "value": "1234"
+    },
+    {
+      "key": "cobroId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "0 · Salud",
+      "item": [
+        {
+          "name": "PagaYa disponible",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/salud",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 · Comercio",
+      "item": [
+        {
+          "name": "Mis datos y saldo",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/comercio",
+            "description": ""
+          }
+        },
+        {
+          "name": "Sin API Key (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/comercio",
+            "description": ""
+          }
+        },
+        {
+          "name": "Crear cobro (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "pedido-101"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cobros",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telefonoCliente\": \"{{telefono}}\",\n  \"monto\": 4.75,\n  \"descripcion\": \"Café y empanada\",\n  \"referencia\": \"PED-101\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Repetir con la misma Idempotency-Key (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "pedido-101"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cobros",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telefonoCliente\": \"{{telefono}}\",\n  \"monto\": 4.75,\n  \"descripcion\": \"Café y empanada\",\n  \"referencia\": \"PED-101\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Misma clave, otros datos (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "pedido-101"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cobros",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telefonoCliente\": \"{{telefono}}\",\n  \"monto\": 9.99,\n  \"descripcion\": \"Café y empanada\",\n  \"referencia\": \"PED-101\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Teléfono sin cuenta (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cobros",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telefonoCliente\": \"69999999\",\n  \"monto\": 4.75,\n  \"descripcion\": \"Café y empanada\",\n  \"referencia\": \"PED-101\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Monto sobre el tope (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cobros",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telefonoCliente\": \"{{telefono}}\",\n  \"monto\": 800,\n  \"descripcion\": \"Café y empanada\",\n  \"referencia\": \"PED-101\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Datos inválidos (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cobros",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telefonoCliente\": \"123\",\n  \"monto\": 1.555\n}"
+            }
+          }
+        },
+        {
+          "name": "Consultar cobro",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cobros/{{cobroId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "Listar pendientes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cobros?estado=PENDIENTE",
+            "description": ""
+          }
+        },
+        {
+          "name": "Anular cobro",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cobros/{{cobroId}}/anular",
+            "description": ""
+          }
+        },
+        {
+          "name": "Reembolsar cobro",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/cobros/{{cobroId}}/reembolso",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 · Billetera",
+      "item": [
+        {
+          "name": "Consultar saldo y pendientes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/billetera/consulta",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telefono\": \"{{telefono}}\",\n  \"pin\": \"{{pin}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "PIN incorrecto (401, a la tercera 423)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/billetera/consulta",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telefono\": \"{{telefono}}\",\n  \"pin\": \"0000\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Aprobar cobro",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/billetera/cobros/{{cobroId}}/aprobar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telefono\": \"{{telefono}}\",\n  \"pin\": \"{{pin}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Rechazar cobro",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/billetera/cobros/{{cobroId}}/rechazar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telefono\": \"{{telefono}}\",\n  \"pin\": \"{{pin}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Saldo insuficiente (422) · Carla",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/billetera/cobros/{{cobroId}}/aprobar",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telefono\": \"60000005\",\n  \"pin\": \"1234\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 · Administración (docente)",
+      "item": [
+        {
+          "name": "Crear cuenta de estudiante",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/usuarios",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Nombre Apellido\",\n  \"telefono\": \"61234567\",\n  \"pin\": \"4321\",\n  \"saldoInicial\": 100\n}"
+            }
+          }
+        },
+        {
+          "name": "Recargar saldo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/usuarios/61234567/recarga",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"monto\": 50\n}"
+            }
+          }
+        },
+        {
+          "name": "Registrar comercio",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/comercios",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"G7 Nuevo negocio\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Listar comercios y API Keys",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/comercios",
+            "description": ""
+          }
+        },
+        {
+          "name": "Resumen y verificación del dinero",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/resumen",
+            "description": ""
+          }
+        }
+      ]
+    }
+  ]
+}

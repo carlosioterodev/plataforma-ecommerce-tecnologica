@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Alterna la configuración del frontend G6 entre pruebas locales y entrega.
+"""Ajusta el frontend G6 para usar SIEMPRE el mismo origen.
 
 Uso (desde la raíz del kit):
-    python scripts/preparar-entrega.py --local     # backend en :8085
-    python scripts/preparar-entrega.py --entrega   # backend en :8081 (contrato del taller)
+    python scripts/preparar-entrega.py --local     # backend de pruebas en :8085
+    python scripts/preparar-entrega.py --entrega   # puerto contratado :8081
 
-Solo cambia dos líneas en los dos pagaya.js. La URL de PagaYa y la API Key se
-configuran a mano en g6-backend/tienda-g6.properties (nunca se versionan).
+API_BASE queda vacío: el navegador llama al mismo host y puerto desde el que
+cargó la página. Así funciona sin reeditar nada en localhost, en la IP de la
+red, con ngrok o en la entrega. La URL de PagaYa y la API Key se configuran
+en g6-backend/tienda-g6.properties (nunca se versionan).
 """
 import argparse
 import re
@@ -17,18 +19,16 @@ ARCHIVOS = [
     Path("g6-frontend/js/pagaya.js"),
 ]
 
-PUERTO_LOCAL = "http://localhost:8085"
-PUERTO_ENTREGA = "http://localhost:8081"
+API_BASE_NUEVA = "const API_BASE = '';   // mismo origen: localhost, IP de red o ngrok"
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     grupo = ap.add_mutually_exclusive_group(required=True)
-    grupo.add_argument("--local", action="store_true", help="usa el backend de pruebas en :8085")
-    grupo.add_argument("--entrega", action="store_true", help="usa el puerto contratado :8081")
+    grupo.add_argument("--local", action="store_true", help="backend de pruebas en :8085")
+    grupo.add_argument("--entrega", action="store_true", help="puerto contratado :8081")
     args = ap.parse_args()
 
-    base = PUERTO_ENTREGA if args.entrega else PUERTO_LOCAL
     modo = "ENTREGA (:8081)" if args.entrega else "LOCAL (:8085)"
 
     for ruta in ARCHIVOS:
@@ -37,8 +37,8 @@ def main():
             continue
         texto = ruta.read_text(encoding="utf-8")
         texto, n_api = re.subn(
-            r"const API_BASE = 'http://localhost:\d+';",
-            "const API_BASE = '%s';" % base,
+            r"const API_BASE = '[^']*';(?:[ \t]*//[^\n]*)?",
+            API_BASE_NUEVA,
             texto,
             count=1,
         )
@@ -52,7 +52,7 @@ def main():
             print("No se pudo actualizar %s (API_BASE=%d, DEMO=%d)" % (ruta, n_api, n_demo))
             continue
         ruta.write_text(texto, encoding="utf-8")
-        print("%s -> %s" % (ruta, modo))
+        print("%s -> API_BASE mismo origen (%s)" % (ruta, modo))
 
     print("\nRecuerda: en tienda-g6.properties usa pagaya.url=http://IP-DOCENTE:8080 "
           "y la API Key que te entregue el docente.")

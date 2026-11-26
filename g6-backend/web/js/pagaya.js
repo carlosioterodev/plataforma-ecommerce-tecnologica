@@ -17,7 +17,7 @@
 'use strict';
 
 /* ---------------- Configuración (una sola línea) ---------------- */
-const API_BASE = 'http://localhost:8085';   // servidor Java del grupo (8081 en la entrega; 8085 en pruebas locales)
+const API_BASE = '';   // mismo origen: localhost, IP de red o ngrok
 const DEMO_SIN_BACKEND = false;             // ✅ backend G6 listo: flujo real con PagaYa
 const INTERVALO_POLLING_MS = 3000;          // consultar estado cada 3 segundos (contrato PagaYa)
 const TIEMPO_DEMO_MS = 8000;                // en demo: el cobro se "aprueba" a los ~8 s
@@ -50,7 +50,7 @@ function iniciarPagoPagaYa({ telefono, nombre, descripcion, referencia, monto, d
   .catch(error => {
     if (error.name === 'TypeError') {
       cerrarModalPago();
-      Aviso('🔌 No se pudo conectar con el servidor (' + API_BASE + '). ¿Está corriendo java -jar tienda-g6.jar?');
+      Aviso('🔌 No se pudo conectar con el servidor (' + (API_BASE || location.origin) + '). ¿Está corriendo java -jar tienda-g6.jar?');
     } else {
       modalFallo(error.message);
     }

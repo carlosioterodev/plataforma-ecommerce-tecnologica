@@ -63,6 +63,11 @@ public class TiendaG6 {
         // Capas del registro de clientes (tabla cliente, PIN hasheado).
         ClienteService clientes = new ClienteService(new ClienteRepository(dbUrl, dbUsuario, dbClave));
 
+        // La web se sirve SIEMPRE desde disco (carpeta web/ del directorio de trabajo),
+        // nunca se empaqueta en el jar. Dejamos constancia de la ruta exacta para
+        // diagnosticar rápido si el navegador muestra una versión antigua.
+        System.out.println("Web servida desde: " + new File("web").getCanonicalFile());
+
         HttpServer servidor = HttpServer.create(new InetSocketAddress("0.0.0.0", puerto), 0);
         // El prefijo más largo gana: /api/clientes no lo absorbe el /api/ de pedidos.
         servidor.createContext("/api/clientes", new ClienteController(clientes));

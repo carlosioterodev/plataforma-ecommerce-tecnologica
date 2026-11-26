@@ -162,6 +162,22 @@ prepare_db() {
   say "Inventario listo: $n productos"
 }
 
+sincronizar_frontend() {
+  # g6-frontend/ es la fuente; g6-backend/web/ es la copia que sirve el jar.
+  # Copiar en cada arranque evita que se sirva un index.html/JS antiguo.
+  local origen="$KIT/g6-frontend" destino="$BACKEND/web"
+  [ -d "$origen" ] || return 0
+  say "Sincronizando frontend en $destino..."
+  mkdir -p "$destino"
+  cp "$origen/index.html" "$destino/index.html"
+  for d in css js img; do
+    if [ -d "$origen/$d" ]; then
+      mkdir -p "$destino/$d"
+      cp -R "$origen/$d/." "$destino/$d/"
+    fi
+  done
+}
+
 compile_backend() {
   if [ "$SKIP_COMPILE" -eq 1 ]; then
     warn "Compilación omitida (--no-compile)"
@@ -173,10 +189,10 @@ compile_backend() {
 
 start_backend() {
   local pids
-  pids="$(pgrep -f 'java -jar tienda-g6.jar' || true)"
+  pids="$(pgrep -f '[j]ava -jar tienda-g6.jar' || true)"
   if [ -n "$pids" ]; then
     say "Deteniendo backend anterior (PID $pids)"
-    kill $pids 2>/dev/null || true
+    pkill -9 -f '[j]ava -jar tienda-g6.jar' >/dev/null 2>&1 || true
     sleep 1
   fi
   say "Arrancando backend en puerto $PUERTO..."
@@ -215,6 +231,7 @@ do_start() {
 
   start_docker
   prepare_db
+  sincronizar_frontend
   compile_backend
 
   if [ "$MODE" = "entrega" ]; then

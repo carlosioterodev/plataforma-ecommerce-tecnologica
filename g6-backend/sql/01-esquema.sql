@@ -52,18 +52,5 @@ CREATE TABLE IF NOT EXISTS linea_pedido (
 
 CREATE INDEX IF NOT EXISTS idx_linea_producto ON linea_pedido (producto_id);
 
--- ---------------------------------------------------------------------
--- Registro de clientes de la tienda (el punto que faltaba en el MVP).
--- El PIN NUNCA se guarda en claro: se almacena su hash PBKDF2 y la sal
--- aleatoria usada para calcularlo (ver ClienteService.java).
--- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS cliente (
-    telefono   VARCHAR(8) PRIMARY KEY,              -- mismo celular que usa PagaYa
-    nombre     VARCHAR(80)  NOT NULL,
-    pin_hash   VARCHAR(64)  NOT NULL,               -- 32 bytes en hexadecimal
-    salt       VARCHAR(32)  NOT NULL,               -- 16 bytes en hexadecimal
-    creado_en  TIMESTAMP NOT NULL DEFAULT now()
-);
-
 -- Poblar el catálogo después de este script: psql ... -f sql/02-inventario.sql
 

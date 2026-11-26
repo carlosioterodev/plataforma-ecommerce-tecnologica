@@ -91,11 +91,6 @@
           <h3>Datos para el cobro</h3>
 
           <div class="campo">
-            <button type="button" class="link-secundario" id="btnRegistrar">👤 Crear cuenta de cliente</button>
-            <small class="ayuda" id="estadoCliente">Sin registrar: puedes pagar igual con tu teléfono PagaYa.</small>
-          </div>
-
-          <div class="campo">
             <label for="campoNombre">Nombre completo</label>
             <input type="text" id="campoNombre" autocomplete="name" placeholder="Ej.: Ana Pérez">
             <small class="campo__error" id="errorNombre"></small>
@@ -154,43 +149,6 @@
     </div>
   </div>
 
-  <!-- ====================== MODAL DE REGISTRO DE CLIENTE ====================== -->
-  <div class="modal-pago oculto" id="modalRegistro" role="dialog" aria-modal="true" aria-labelledby="registroTitulo">
-    <div class="modal-pago__tarjeta">
-      <div class="modal-pago__logo">
-        <span class="logo__cuadro logo__cuadro--grande">👤</span>
-        <h2 id="registroTitulo">Registro de cliente</h2>
-      </div>
-
-      <p class="modal-pago__detalle">Usa el mismo teléfono de tu billetera PagaYa. El PIN se envía al servidor y se guarda hasheado.</p>
-
-      <form class="checkout__form" id="formRegistro" novalidate>
-        <div class="campo">
-          <label for="regNombre">Nombre completo</label>
-          <input type="text" id="regNombre" autocomplete="name" placeholder="Ej.: Ana Pérez">
-          <small class="campo__error" id="regErrorNombre"></small>
-        </div>
-
-        <div class="campo">
-          <label for="regTelefono">Teléfono PagaYa (8 dígitos)</label>
-          <input type="tel" id="regTelefono" inputmode="numeric" maxlength="9" autocomplete="tel"
-                 placeholder="Ej.: 60000001">
-          <small class="campo__error" id="regErrorTelefono"></small>
-        </div>
-
-        <div class="campo">
-          <label for="regPin">PIN de 4 dígitos</label>
-          <input type="password" id="regPin" inputmode="numeric" maxlength="4" autocomplete="new-password"
-                 placeholder="Ej.: 1234">
-          <small class="campo__error" id="regErrorPin"></small>
-        </div>
-
-        <button type="submit" class="boton-principal" id="btnGuardarRegistro">Crear cuenta</button>
-        <button type="button" class="link-secundario" id="btnCerrarRegistro">Cancelar</button>
-      </form>
-    </div>
-  </div>
-
   <!-- ====================== PANEL DEL CARRITO (deslizable) ====================== -->
   <aside class="panel-carrito oculto" id="panelCarrito"></aside>
 
@@ -208,7 +166,6 @@
   <script src="js/carrito.js"></script>
   <script src="js/validaciones.js"></script>
   <script src="js/pagaya.js"></script>
-  <script src="js/clientes.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

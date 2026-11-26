@@ -283,7 +283,7 @@ do_reset() {
     -H 'X-Admin-Key: admin-pagaya-2026' -H 'Content-Type: application/json' \
     -d '{"monto":500.00}' >/dev/null
   docker exec pagaya-db psql -U pagaya -d tienda_g6 -c \
-    'TRUNCATE pedido RESTART IDENTITY CASCADE; TRUNCATE producto RESTART IDENTITY CASCADE;' >/dev/null
+    'TRUNCATE pedido RESTART IDENTITY CASCADE; TRUNCATE producto RESTART IDENTITY CASCADE; TRUNCATE cliente;' >/dev/null
   docker exec -i pagaya-db psql -U pagaya -d tienda_g6 -f - < "$BACKEND/sql/02-inventario.sql" >/dev/null
   docker exec pagaya-db psql -U pagaya -d tienda_g6 -c \
     'SELECT count(*) AS pedidos FROM pedido; SELECT count(*) AS productos, sum(reservado) AS reservado FROM producto;'

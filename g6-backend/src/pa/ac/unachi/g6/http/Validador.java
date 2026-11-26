@@ -76,6 +76,17 @@ public class Validador {
         return t;
     }
 
+    /** PIN de 4 dígitos, exactamente (lo usa el registro de clientes de la tienda). */
+    public String pin(String campo) {
+        Object v = json.get(campo);
+        String p = v instanceof String ? ((String) v).trim() : null;
+        if (p == null || !p.matches("\\d{4}")) {
+            errores.add(campo + ": debe tener exactamente 4 dígitos (ej. 1234)");
+            return null;
+        }
+        return p;
+    }
+
     /** Texto opcional: null si no viene; error si viene vacío o muy largo. */
     public String textoOpcional(String campo, int maximo) {
         if (!json.containsKey(campo) || json.get(campo) == null) return null;

@@ -153,6 +153,13 @@ function actualizarMontosCheckout() {
 function enviarPago(e) {
   e.preventDefault();
 
+  // Regla G6: hace falta una cuenta activa en la tienda para poder comprar.
+  if (!clienteGuardado()) {
+    Aviso('⚠️ Necesitas una cuenta activa para comprar. Crea una cuenta o inicia sesión.');
+    abrirModalRegistro('login');
+    return;
+  }
+
   const total = Carrito.subtotal();
   const rMonto = Validar.monto(total);
   if (!rMonto.ok) { Aviso('⚠️ ' + rMonto.mensaje); return; }
@@ -261,6 +268,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btnCerrarCheckout').addEventListener('click', cerrarCheckout);
   document.getElementById('formCheckout').addEventListener('submit', enviarPago);
+
+  // Cuenta de la tienda: siempre accesible desde la cabecera.
+  aplicarClienteGuardado();
+  document.getElementById('btnRegistrar').addEventListener('click', () => abrirModalRegistro());
+  document.getElementById('btnCerrarRegistro').addEventListener('click', cerrarModalRegistro);
+  document.getElementById('formRegistro').addEventListener('submit', enviarRegistro);
+  document.getElementById('formLogin').addEventListener('submit', enviarLogin);
+  document.getElementById('tabCrearCuenta').addEventListener('click', () => seleccionarModoCuenta('registro'));
+  document.getElementById('tabIniciarSesion').addEventListener('click', () => seleccionarModoCuenta('login'));
 
   document.getElementById('btnCerrarModal').addEventListener('click', () => {
     cerrarModalPago();

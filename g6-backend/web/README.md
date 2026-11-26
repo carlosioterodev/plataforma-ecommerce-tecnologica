@@ -29,7 +29,7 @@ g6-frontend/
 En `js/pagaya.js`:
 
 ```js
-const API_BASE = 'http://localhost:8081';
+const API_BASE = '';   // mismo origen: sirve en localhost, IP de red o ngrok
 const DEMO_SIN_BACKEND = false;   // ⬅️ apagar el demo
 ```
 

@@ -37,7 +37,14 @@ Agregar 1 o 2 productos al carrito y ver el total.
 
 ## Minuto 1:45–2:45 · Checkout y cobro
 
-Completar nombre y teléfono del compañero, pulsar **Pagar con PagaYa**.
+Antes de escribir los datos, pulsar **Crear cuenta de cliente** y registrar el
+teléfono **60000001** con PIN **1234**: el formulario del checkout se autocompleta.
+
+> «Este registro es de **nuestra tienda**, no de PagaYa: la tabla `cliente` guarda
+> el PIN hasheado con PBKDF2 y sal. La respuesta y el navegador nunca lo ven;
+> solo recuerdan nombre y teléfono, que es el mismo de la billetera.»
+
+Pulsar **Pagar con PagaYa**.
 
 > «El navegador envía `POST /api/pedidos` con los ítems. En una sola transacción el
 > servidor valida stock, inserta el pedido, inserta las líneas y aumenta `reservado`.

@@ -19,12 +19,16 @@ g6-backend/
 ├── src/pa/ac/unachi/g6/
 │   ├── TiendaG6.java              Servidor HTTP 8081 + página web estática
 │   ├── controller/PedidoController   Rutas API propias (contrato del frontend)
+│   ├── controller/ClienteController  Registro e ingreso de clientes de la tienda
 │   ├── service/PedidoService         Reglas propias (stock) + coordinación del pago
+│   ├── service/ClienteService        PIN hasheado con PBKDF2 + sal
 │   ├── integracion/PagaYaCliente     ÚNICA clase que habla con PagaYa
 │   ├── repository/PedidoRepository   JDBC sobre PostgreSQL (pedido + líneas + stock)
 │   ├── repository/InventarioRepository  Catálogo, validación de stock y alertas
+│   ├── repository/ClienteRepository  JDBC de la tabla cliente
 │   ├── model/Pedido.java             Estado espeja el cobro de PagaYa
 │   ├── model/ItemPedido.java         Línea del carrito con precio del servidor
+│   ├── model/Cliente.java            Cliente sin credenciales en su vista pública
 │   ├── http/ · exception/ · util/    Base HTTP, errores y JSON (del kit)
 ├── web/                        Copia del frontend con DEMO_SIN_BACKEND = false
 ├── sql/                        00-crear-base.sql · 01-esquema.sql · 02-inventario.sql

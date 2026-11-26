@@ -121,6 +121,8 @@ El detalle completo, con formatos de error e idempotencia, está en
 
 | Método | Ruta | Datos que recibe | Respuesta de éxito | Errores propios |
 | --- | --- | --- | --- | --- |
+| POST | `/api/clientes` | `nombre, telefono, pin` | 201, cliente registrado con PIN hasheado (PBKDF2 + sal) | 400 formato · 409 teléfono repetido · 503 |
+| POST | `/api/clientes/login` | `telefono, pin` | 200, cliente sin credenciales | 400 · 401 |
 | GET | `/api/productos` | — | 200, catálogo con `stock` disponible, `reservado` y `stockBajo` | 503 |
 | POST | `/api/pedidos` | `telefono, nombre, descripcion, referencia, monto, items[{id,cantidad}]` | 201, pedido `PENDIENTE` con `cobroPagaYa` | 400 datos · 422 stock/formatos/tope · 503 PagaYa |
 | GET | `/api/pedidos/{id}` | — | 200, pedido; si espera pago consulta PagaYa | 404 · 503 |
@@ -138,7 +140,7 @@ El detalle completo, con formatos de error e idempotencia, está en
 
 ## 6. Parte 4 · Modelo de datos y backlog del MVP
 
-### Modelo de datos (3 tablas propias)
+### Modelo de datos (4 tablas propias)
 
 ```sql
 CREATE TABLE pedido (
@@ -176,16 +178,25 @@ CREATE TABLE linea_pedido (
     precio_unitario NUMERIC(10,2) NOT NULL CHECK (precio_unitario > 0),
     PRIMARY KEY (pedido_id, producto_id)
 );
+
+CREATE TABLE cliente (
+    telefono   VARCHAR(8) PRIMARY KEY,   -- mismo número que la billetera PagaYa
+    nombre     VARCHAR(80) NOT NULL,
+    pin_hash   VARCHAR(64) NOT NULL,     -- PBKDF2, 32 bytes en hexadecimal
+    salt       VARCHAR(32) NOT NULL,     -- sal aleatoria de 16 bytes
+    creado_en  TIMESTAMP NOT NULL DEFAULT now()
+);
 ```
 
 En MariaDB/MySQL sería `BIGINT AUTO_INCREMENT`, `DECIMAL(10,2)` y `DATETIME`; la lógica
 y los `PreparedStatement` son idénticos. Scripts ejecutables:
 `g6-backend/sql/01-esquema.sql` y `g6-backend/sql/02-inventario.sql` (18 productos).
 
-### Backlog del MVP (5 historias)
+### Backlog del MVP (6 historias)
 
 | # | Historia de usuario | Criterio de aceptación | Endpoints |
 | --- | --- | --- | --- |
+| 0 | Como cliente quiero registrar mi cuenta en la tienda para que el checkout recuerde mis datos. | Dado que no tengo cuenta, cuando creo nombre, teléfono y PIN de 4 dígitos, entonces el servidor guarda el hash PBKDF2 con sal, responde `201` sin credenciales y autocompleta el checkout. | `POST /api/clientes` · `POST /api/clientes/login` |
 | 1 | Como cliente quiero ver el catálogo con precio, disponibilidad y alerta de stock bajo para decidir qué comprar. | Dado el catálogo cargado, cuando abro la tienda, entonces veo 18 productos con su stock real y `⚠️ stock bajo` si quedan ≤ 3. | `GET /api/productos` |
 | 2 | Como cliente quiero pagar mi carrito con PagaYa para no usar efectivo. | Dado un carrito disponible, cuando pulso «Pagar con PagaYa», entonces el servidor calcula el total y la billetera muestra el cobro; si el teléfono no tiene cuenta veo un aviso. | `POST /api/pedidos` → `POST /api/cobros` |
 | 3 | Como cliente quiero que aparten mi producto mientras pago para que otro no se lo lleve. | Dado un pedido `PENDIENTE`, cuando se crea el cobro, entonces `reservado` aumenta y un pedido que exceda lo disponible recibe 422. | `POST /api/pedidos` |
@@ -193,8 +204,8 @@ y los `PreparedStatement` son idénticos. Scripts ejecutables:
 | 5 | Como cliente quiero cancelar y recuperar mi dinero para no pagar algo que no quiero. | Dado un pedido pagado, cuando cancelo, entonces PagaYa reembolsa y el stock vuelve; si estaba pendiente solo se anula. | `POST /api/pedidos/{id}/cancelar` → `/anular` o `/reembolso` |
 
 Detalle completo en [`BACKLOG_G6.md`](BACKLOG_G6.md).
-**Siguientes pasos (fuera del MVP):** login y roles, notificaciones en vez de polling,
-reportes de ventas, reposición automática de stock.
+**Siguientes pasos (fuera del MVP):** roles sobre el registro ya implementado,
+notificaciones en vez de polling, reportes de ventas, reposición automática de stock.
 
 ---
 

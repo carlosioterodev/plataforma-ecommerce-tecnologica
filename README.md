@@ -17,6 +17,9 @@
   `g6-backend/tienda-g6.properties` y rellenar la API Key. El archivo real NO se versiona.
 - Regla propia: inventario con stock reservado mientras espera el pago, devuelto si no se
   completa, y alerta de stock bajo (`GET /api/productos`).
+- Registro de cliente: botón «Crear cuenta de cliente» en el checkout; `POST /api/clientes`
+  guarda el PIN hasheado (PBKDF2 + sal) y autocompleta los datos. El alta de usuarios de
+  PagaYa sigue siendo administrativa (`X-Admin-Key`).
 
 ## Acceso desde el móvil (G6)
 

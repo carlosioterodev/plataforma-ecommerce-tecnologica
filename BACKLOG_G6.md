@@ -6,6 +6,7 @@ stock bajo**. Prioridad: 1 = máxima.
 
 | # | Historia de usuario | Criterio de aceptación | Endpoints |
 |---|---|---|---|
+| 0 | Como cliente quiero registrar mi cuenta en la tienda para que el checkout recuerde mis datos. | **Dado** que aún no tengo cuenta, **cuando** pulso «Crear cuenta de cliente» y envío nombre, teléfono y PIN de 4 dígitos, **entonces** el servidor guarda el PIN hasheado (PBKDF2 + sal), responde `201` sin credenciales y el checkout se autocompleta; un teléfono repetido da `409` y un PIN mal formado `400`. | `POST /api/clientes` · `POST /api/clientes/login` |
 | 1 | Como cliente quiero ver el catálogo con precio, disponibilidad y alerta de stock bajo para decidir qué comprar. | **Dado** que hay 18 productos cargados en `tienda_g6`, **cuando** abro la tienda, **entonces** veo nombre, marca, precio y `stock` real del servidor; si quedan ≤ 3 unidades aparece `⚠️ stock bajo`. | `GET /api/productos` |
 | 2 | Como cliente quiero pagar mi carrito con PagaYa para no usar efectivo. | **Dado** un carrito con unidades disponibles, **cuando** pulso «Pagar con PagaYa» e ingreso mi teléfono, **entonces** el servidor calcula el total con sus precios, crea el cobro y la billetera del cliente lo muestra; si el teléfono no tiene cuenta veo un aviso (422). | `POST /api/pedidos` → `POST /api/cobros` |
 | 3 | Como cliente quiero que me aparten el producto mientras pago para que otro cliente no se lo lleve. | **Dado** un pedido `PENDIENTE`, **cuando** se crea el cobro, **entonces** `reservado` aumenta en las unidades pedidas y `disponible = stock - reservado` baja; un segundo pedido que pide más de lo disponible recibe 422. | `POST /api/pedidos` |
@@ -14,7 +15,7 @@ stock bajo**. Prioridad: 1 = máxima.
 
 ## Fuera del MVP (siguientes pasos)
 
-- Inicio de sesión y roles (cliente / vendedor).
+- Roles (cliente / vendedor) sobre el registro ya implementado.
 - Notificaciones al cliente cuando el cobro cambia de estado (en vez de polling).
 - Reportes avanzados de ventas e inventario.
 - Reposición automática de stock cuando se alcanza el umbral de alerta.

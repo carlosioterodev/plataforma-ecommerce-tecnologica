@@ -17,8 +17,11 @@
   `g6-backend/tienda-g6.properties` y rellenar la API Key. El archivo real NO se versiona.
 - Regla propia: inventario con stock reservado mientras espera el pago, devuelto si no se
   completa, y alerta de stock bajo (`GET /api/productos`).
-- El alta de usuarios y el PIN los gestiona **solo PagaYa** (`X-Admin-Key`). La tienda
-  no registra clientes: el checkout solo pide el teléfono para enviar el cobro.
+- Cuenta de la tienda: «Crear cuenta / Iniciar sesión» está en la cabecera (siempre visible);
+  el modal permite registrarse (`POST /api/clientes`) o entrar (`POST /api/clientes/login`).
+  El PIN se guarda hasheado (PBKDF2 + sal) y el navegador solo recuerda nombre y teléfono.
+  Hace falta cuenta activa para pagar. El alta de usuarios de PagaYa sigue siendo
+  administrativa (`X-Admin-Key`).
 
 ## Acceso desde el móvil (G6)
 

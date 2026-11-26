@@ -77,7 +77,7 @@ Ejecutar `curl -X POST http://localhost:8081/api/pedidos/{id}/cancelar`.
 > «El error de PagaYa se traduce a un mensaje de la tienda; si PagaYa no responde,
 > el servidor devuelve 503 sin caerse y el reintento es seguro por la
 > Idempotency-Key. Compila con JDK 8 y todo está en el repositorio: informe,
-> diagrama, los dos contratos, backlog de 5 historias, scripts SQL y README.»
+> diagrama, los dos contratos, backlog de 6 historias, scripts SQL y README.»
 
 ---
 
@@ -90,6 +90,8 @@ Ejecutar `curl -X POST http://localhost:8081/api/pedidos/{id}/cancelar`.
 | El cobro no aparece en la billetera | Confirmar que el teléfono tenga cuenta y que `pagaya.url` apunte al docente |
 | Quedó un cobro PENDIENTE de prueba | Anularlo desde la billetera o `POST /api/pedidos/{id}/cancelar` |
 | Stock alterado por las pruebas | `TRUNCATE pedido RESTART IDENTITY CASCADE;` y repetir `02-inventario.sql` |
+| En el móvil sale «You are about to visit…» de ngrok | Es el aviso del plan gratuito: pulsa **Visit Site** una vez; después carga la tienda. Si ves una versión vieja, cierra la pestaña y escanea el QR actual (`./scripts/arrancar-movil.sh status`). |
+| El móvil no conecta por Wi-Fi | Usa ngrok, o comprueba el firewall: `./scripts/arrancar-movil.sh --lan` genera un QR con la IP local. |
 
 ## Estado limpio recomendado antes de la demo
 

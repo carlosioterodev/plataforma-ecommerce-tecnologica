@@ -96,6 +96,9 @@ public class TiendaG6 {
             cuerpo = "No encontrado".getBytes("UTF-8");
         }
         ex.getResponseHeaders().set("Content-Type", tipoDeContenido(ruta));
+        // Sin caché: el móvil debe ver siempre el HTML/JS más reciente del servidor
+        // (el plan gratuito de ngrok cambia de URL y los navegadores pueden guardar copias).
+        ex.getResponseHeaders().set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
         ex.sendResponseHeaders(ok ? 200 : 404, cuerpo.length);
         try (OutputStream out = ex.getResponseBody()) {
             out.write(cuerpo);

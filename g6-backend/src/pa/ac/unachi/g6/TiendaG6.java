@@ -2,10 +2,13 @@ package pa.ac.unachi.g6;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import pa.ac.unachi.g6.controller.ClienteController;
 import pa.ac.unachi.g6.controller.PedidoController;
 import pa.ac.unachi.g6.integracion.PagaYaCliente;
+import pa.ac.unachi.g6.repository.ClienteRepository;
 import pa.ac.unachi.g6.repository.InventarioRepository;
 import pa.ac.unachi.g6.repository.PedidoRepository;
+import pa.ac.unachi.g6.service.ClienteService;
 import pa.ac.unachi.g6.service.PedidoService;
 
 import java.io.File;
@@ -57,7 +60,12 @@ public class TiendaG6 {
         PagaYaCliente pagaYa = new PagaYaCliente(urlPagaYa, apiKey);
         PedidoService servicio = new PedidoService(repo, inventario, pagaYa);
 
+        // Capas del registro de clientes (tabla cliente, PIN hasheado).
+        ClienteService clientes = new ClienteService(new ClienteRepository(dbUrl, dbUsuario, dbClave));
+
         HttpServer servidor = HttpServer.create(new InetSocketAddress("0.0.0.0", puerto), 0);
+        // El prefijo más largo gana: /api/clientes no lo absorbe el /api/ de pedidos.
+        servidor.createContext("/api/clientes", new ClienteController(clientes));
         servidor.createContext("/api/", new PedidoController(servicio, inventario, pagaYa));
         servidor.createContext("/", TiendaG6::paginaWeb);
         servidor.setExecutor(Executors.newFixedThreadPool(8));

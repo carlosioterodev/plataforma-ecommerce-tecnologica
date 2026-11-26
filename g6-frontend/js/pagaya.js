@@ -18,7 +18,7 @@
 
 /* ---------------- Configuración (una sola línea) ---------------- */
 const API_BASE = '';   // mismo origen: localhost, IP de red o ngrok
-const DEMO_SIN_BACKEND = false;              // ⬅️ cámbialo a false cuando el API esté listo
+const DEMO_SIN_BACKEND = false;             // ✅ backend G6 listo: flujo real con PagaYa
 const INTERVALO_POLLING_MS = 3000;          // consultar estado cada 3 segundos (contrato PagaYa)
 const TIEMPO_DEMO_MS = 8000;                // en demo: el cobro se "aprueba" a los ~8 s
 

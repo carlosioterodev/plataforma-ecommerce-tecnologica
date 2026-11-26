@@ -261,6 +261,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btnCerrarCheckout').addEventListener('click', cerrarCheckout);
   document.getElementById('formCheckout').addEventListener('submit', enviarPago);
+
+  // Registro de clientes de la tienda (el PIN nunca se guarda en el navegador).
+  aplicarClienteGuardado();
+  document.getElementById('btnRegistrar').addEventListener('click', abrirModalRegistro);
+  document.getElementById('btnCerrarRegistro').addEventListener('click', cerrarModalRegistro);
+  document.getElementById('formRegistro').addEventListener('submit', enviarRegistro);
+
   document.getElementById('btnCerrarModal').addEventListener('click', () => {
     cerrarModalPago();
     Carrito.vaciar(); renderCarrito();

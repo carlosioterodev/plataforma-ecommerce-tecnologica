@@ -37,14 +37,11 @@ Agregar 1 o 2 productos al carrito y ver el total.
 
 ## Minuto 1:45–2:45 · Checkout y cobro
 
-Antes de escribir los datos, pulsar **Crear cuenta de cliente** y registrar el
-teléfono **60000001** con PIN **1234**: el formulario del checkout se autocompleta.
+Completar nombre y teléfono **60000001** del compañero y pulsar **Pagar con PagaYa**.
 
-> «Este registro es de **nuestra tienda**, no de PagaYa: la tabla `cliente` guarda
-> el PIN hasheado con PBKDF2 y sal. La respuesta y el navegador nunca lo ven;
-> solo recuerdan nombre y teléfono, que es el mismo de la billetera.»
-
-Pulsar **Pagar con PagaYa**.
+> «El alta de usuarios y el PIN los gestiona **solo PagaYa**; nuestra tienda no
+> maneja registros ni credenciales. El checkout solo pide el teléfono para enviar
+> el cobro a la billetera del cliente.»
 
 > «El navegador envía `POST /api/pedidos` con los ítems. En una sola transacción el
 > servidor valida stock, inserta el pedido, inserta las líneas y aumenta `reservado`.
@@ -77,7 +74,7 @@ Ejecutar `curl -X POST http://localhost:8081/api/pedidos/{id}/cancelar`.
 > «El error de PagaYa se traduce a un mensaje de la tienda; si PagaYa no responde,
 > el servidor devuelve 503 sin caerse y el reintento es seguro por la
 > Idempotency-Key. Compila con JDK 8 y todo está en el repositorio: informe,
-> diagrama, los dos contratos, backlog de 6 historias, scripts SQL y README.»
+> diagrama, los dos contratos, backlog de 5 historias, scripts SQL y README.»
 
 ---
 

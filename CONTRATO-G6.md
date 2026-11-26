@@ -26,19 +26,12 @@ Nuestra API **no** exige `X-Api-Key`: la autenticación es responsabilidad de Pa
 | GET | `/api/pedidos` | — | `200` últimos 100 pedidos (panel interno del grupo) | `503` |
 | POST | `/api/pedidos/{id}/cancelar` | — | `200` pedido `ANULADO` (si estaba pendiente) o `REEMBOLSADO` (si estaba pagado), con stock devuelto | `404` inexistente; `409` ya cerrado; `503` |
 
-### Registro de clientes de la tienda
+### Alta de usuarios
 
-| Método | Ruta | Cuerpo | Respuesta de éxito | Errores propios |
-| --- | --- | --- | --- | --- |
-| POST | `/api/clientes` | `{nombre, telefono, pin}` | `201 {telefono, nombre, creadoEn}` + `Location` | `400` formato (PIN de 4 dígitos); `409` teléfono repetido; `503` BD |
-| POST | `/api/clientes/login` | `{telefono, pin}` | `200` cliente sin credenciales | `400` formato; `401` teléfono o PIN incorrectos |
-| GET | `/api/clientes/{telefono}` | — | `200` cliente sin credenciales | `404` inexistente; `503` |
-| GET | `/api/clientes` | — | `200` últimos 100 clientes | `503` |
-
-El PIN se guarda como hash **PBKDF2** con sal aleatoria de 16 bytes (tabla `cliente`);
-no se almacena ni se devuelve en claro, y el navegador solo recuerda nombre y teléfono.
-El alta de usuarios de la **billetera PagaYa** sigue siendo administrativa
-(`POST /api/admin/usuarios`, cabecera `X-Admin-Key` del docente).
+El registro de usuarios y el PIN pertenecen **exclusivamente a PagaYa**
+(`POST /api/admin/usuarios`, cabecera `X-Admin-Key` del docente). La tienda G6
+**no ofrece registro de clientes**, no guarda credenciales y el checkout solo
+pide el teléfono PagaYa para enviar el cobro.
 
 ### Reglas propias de G6 (inventario)
 

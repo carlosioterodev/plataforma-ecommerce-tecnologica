@@ -30,3 +30,7 @@ Thumbs.db
 # ---------------- Copias de la PagaYa del docente ----------------
 # El kit incluye su propio código; no versionamos resultados de ejecución.
 *.log
+
+# QR generado: apunta a una IP local o a una URL efímera de ngrok;
+# se regenera en cada arranque con scripts/arrancar-movil.sh.
+capturas/QR_Tienda_G6.png

@@ -13,6 +13,7 @@ La página **nunca** llama a PagaYa. La API Key y la URL de PagaYa viven solo en
 ## A. API propia del negocio (la consume nuestra página)
 
 Base URL: `http://localhost:8081` en la entrega · `http://localhost:8085` en pruebas locales.
+Desde el móvil se usa la misma URL que cargó la página (`API_BASE = ''`: IP de la red o túnel ngrok).
 Todas las respuestas son JSON UTF-8. Las peticiones con cuerpo usan `Content-Type: application/json`.
 Nuestra API **no** exige `X-Api-Key`: la autenticación es responsabilidad de PagaYa.
 

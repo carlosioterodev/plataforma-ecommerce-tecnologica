@@ -18,6 +18,19 @@
 - Regla propia: inventario con stock reservado mientras espera el pago, devuelto si no se
   completa, y alerta de stock bajo (`GET /api/productos`).
 
+## Acceso desde el móvil (G6)
+
+Con el backend arriba (`./scripts/arrancar-todo.sh`):
+
+```bash
+./scripts/arrancar-movil.sh            # ngrok: URL pública HTTPS + QR
+./scripts/arrancar-movil.sh --lan      # IP del Wi-Fi + QR, sin túnel
+./scripts/arrancar-movil.sh status
+./scripts/arrancar-movil.sh stop
+```
+
+El QR queda en `capturas/QR_Tienda_G6.png` y se regenera en cada arranque porque la URL gratuita de ngrok cambia. La web usa `API_BASE = ''` (mismo origen), por eso funciona igual en `localhost`, en la IP de la red y detrás del túnel. ngrok pide un authtoken gratuito que se guarda en `~/.config/ngrok/ngrok.yml`, nunca en el repo.
+
 El resto de este README documenta el kit original del docente.
 
 ```

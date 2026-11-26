@@ -6,9 +6,9 @@
 
 | Integrante | Rol |
 | --- | --- |
-| [Tu nombre] | Backend/API, base de datos e integración con PagaYa |
-| [Nombre del compañero 2] | Frontend (catálogo, carrito y modal de pago) |
-| [Nombre del compañero 3] | Frontend (catálogo, carrito y modal de pago) |
+| Carlos Otero | Backend/API, base de datos e integración con PagaYa |
+| Enrique Lopez | Frontend (catálogo, carrito y modal de pago) |
+| Aaron Perez | Frontend (catálogo, carrito y modal de pago) |
 
 - [Informe del Taller 11](Informe_Taller11_G6.md) · [Diagrama](capturas/Diagrama_Arquitectura_G6.png)
 - [Contrato de nuestra API y llamadas a PagaYa](CONTRATO-G6.md) · [Backlog del MVP](BACKLOG_G6.md)

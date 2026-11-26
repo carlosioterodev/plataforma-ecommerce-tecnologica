@@ -13,7 +13,7 @@ Este documento es el contrato entre PagaYa (el servidor del docente) y sus clien
 ## 1. Flujo de un pago
 
 ```
-Cliente web del grupo      Servidor del grupo              PagaYa                    Billetera (celular)
+Cliente web del grupo                 Servidor del grupo              PagaYa                    Billetera (celular)
        |  POST /api/pedidos       |                           |                              |
        |------------------------->|  POST /api/cobros         |                              |
        |                          |  X-Api-Key + Idempotency  |                              |

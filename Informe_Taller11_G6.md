@@ -9,7 +9,7 @@
 | Semana | 11 · Diseño de la arquitectura cliente-servidor · MVP en semana 12 |
 | Grupo | 6 — Negocio asignado: **Tienda de tecnología** |
 | Regla propia | Inventario con stock reservado mientras espera el pago, devuelto si no se completa, y alerta de stock bajo |
-| Integrantes | [Tu nombre] — Backend/API (responsable de este informe) · [Nombre del compañero 2] — Frontend · [Nombre del compañero 3] — Frontend |
+| Integrantes | Carlos Otero — Backend/API (responsable de este informe) · Enrique Lopez — Frontend · Aaron Perez — Frontend |
 | Repositorio | `ProgV_S11_Kit_PagaYa Enrique/ProgV_S11_Kit_PagaYa` (inicializado en Git) |
 | Fecha | 25 de noviembre de 2026 |
 

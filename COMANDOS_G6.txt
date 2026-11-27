@@ -1,0 +1,147 @@
+================================================================================
+G6 TECHSTORE + PAGAYA - COMANDOS MANUALES
+================================================================================
+
+Proyecto : G6 TechStore (tienda) + PagaYa (billetera simulada)
+Kit      : ProgV_S11_Kit_PagaYa Enrique/ProgV_S11_Kit_PagaYa
+Nota     : la API Key de PagaYa NO se escribe en este archivo; ya está en
+           g6-backend/tienda-g6.properties y su copia en
+           ~/.cache/g6-run/tienda-g6.properties.backup
+
+Copia y pega estas dos líneas primero (la ruta tiene espacios, por eso va entre
+comillas):
+
+KIT="/home/carlosoterodev/Documentos/MATERIA_PROGV/PROYECTO/ProgV_S11_Kit_PagaYa Enrique/ProgV_S11_Kit_PagaYa"
+cd "$KIT"
+
+--------------------------------------------------------------------------------
+1) ARRANQUE RAPIDO (recomendado)
+--------------------------------------------------------------------------------
+
+./scripts/arrancar-todo.sh
+
+Ese script hace TODO: levanta PostgreSQL + PagaYa con Docker, crea la base,
+carga el inventario (18 productos), sincroniza g6-frontend/ a g6-backend/web/,
+compila el jar, reinicia el backend y deja el puerto 8085 respondiendo.
+
+--------------------------------------------------------------------------------
+2) ARRANQUE MANUAL PASO A PASO (sin el script)
+--------------------------------------------------------------------------------
+
+--- 2.1 Levantar Docker (PostgreSQL + PagaYa) ---
+PROY="$(cd "$KIT/../.." && pwd)"
+cd "$PROY/pagaya-docker"
+docker compose up -d
+docker exec pagaya-db pg_isready -U pagaya -d pagaya
+cd "$KIT"
+
+--- 2.2 Crear base, esquema e inventario (la primera vez; luego es seguro) ---
+docker exec -i pagaya-db psql -U pagaya -d pagaya -f - < g6-backend/sql/00-crear-base.sql
+docker exec -i pagaya-db psql -U pagaya -d tienda_g6 -f - < g6-backend/sql/01-esquema.sql
+docker exec -i pagaya-db psql -U pagaya -d tienda_g6 -f - < g6-backend/sql/02-inventario.sql
+
+--- 2.3 Sincronizar el frontend que sirve el backend ---
+g6-frontend/ es la fuente; g6-backend/web/ es la copia que se sirve en :8085.
+cp g6-frontend/index.html g6-backend/web/index.html
+cp -R g6-frontend/css/. g6-backend/web/css/
+cp -R g6-frontend/js/.  g6-backend/web/js/
+cp -R g6-frontend/img/. g6-backend/web/img/
+python3 scripts/preparar-entrega.py --local
+
+--- 2.4 Configurar properties (modo local :8085 -> PagaYa :8090) ---
+Si existe la copia de seguridad del script, recupérala:
+[ -f ~/.cache/g6-run/tienda-g6.properties.backup ] && cp ~/.cache/g6-run/tienda-g6.properties.backup g6-backend/tienda-g6.properties
+Si no existe, parte del ejemplo y pon la API Key local:
+cp g6-backend/tienda-g6.properties.example g6-backend/tienda-g6.properties
+Luego verifica/ajusta estas claves dentro del archivo:
+  puerto=8085
+  pagaya.url=http://localhost:8090
+  db.url=jdbc:postgresql://localhost:5433/tienda_g6
+  db.usuario=pagaya
+  db.clave=<CLAVE_LOCAL_BD>
+  pagaya.apiKey=<API_KEY_LOCAL>
+La clave local de la BD y la API Key ya están en el backup; no las reescribas
+a mano si no hiciste una instalación nueva.
+
+--- 2.5 Compilar y arrancar el backend ---
+cd "$KIT/g6-backend"
+./compilar.sh
+nohup ./iniciar.sh > ~/.cache/g6-run/g6-backend.log 2>&1 &
+echo $! > ~/.cache/g6-run/g6-backend.pid
+cd "$KIT"
+
+--- 2.6 Comprobar que todo responde ---
+curl -fsS http://localhost:8085/api/salud
+curl -fsS http://localhost:8090/api/salud
+curl -fsS http://localhost:8085/api/productos | head -c 300
+
+--------------------------------------------------------------------------------
+3) COMANDOS DE USO DIARIO
+--------------------------------------------------------------------------------
+
+Ver estado general (contenedores, endpoints y PID del backend):
+./scripts/arrancar-todo.sh status
+
+Limpiar datos de prueba (0 pedidos, 18 productos, reservado 0; Ana B/. 600):
+./scripts/arrancar-todo.sh reset
+
+Apagar backend y contenedores (los datos se conservan):
+./scripts/arrancar-todo.sh stop
+
+Ver logs:
+tail -f ~/.cache/g6-run/g6-backend.log
+docker logs -f pagaya-api
+docker logs -f pagaya-db
+
+Consultas útiles en la BD:
+docker exec pagaya-db psql -U pagaya -d tienda_g6 -c 'SELECT count(*) FROM producto;'
+docker exec pagaya-db psql -U pagaya -d tienda_g6 -c 'SELECT id, estado, monto FROM pedido ORDER BY id DESC LIMIT 5;'
+docker exec pagaya-db psql -U pagaya -d tienda_g6 -c 'SELECT telefono, nombre FROM cliente;'
+
+--------------------------------------------------------------------------------
+4) URLS Y CUENTA DE PRUEBA
+--------------------------------------------------------------------------------
+
+Tienda G6          http://localhost:8085/
+Salud backend      http://localhost:8085/api/salud
+Catálogo           http://localhost:8085/api/productos
+Pedidos            http://localhost:8085/api/pedidos
+Clientes           http://localhost:8085/api/clientes
+API PagaYa         http://localhost:8090/api/salud
+Billetera PagaYa   http://localhost:8090/billetera
+Base de datos      localhost:5433 / tienda_g6 (usuario pagaya; clave la del script)
+
+Cuenta de prueba en PagaYa: 60000001  PIN 1234  (saldo B/. 600.00 tras reset)
+En la web, «Crear cuenta / Iniciar sesión» está en la cabecera. Hay que tener
+una cuenta activa en la tienda para poder pagar.
+
+--------------------------------------------------------------------------------
+5) MODO ENTREGA (PagaYa del docente, puerto 8081)
+--------------------------------------------------------------------------------
+
+./scripts/arrancar-todo.sh --entrega --ip IP_DEL_DOCENTE
+El script pregunta la API Key de forma oculta y NO la imprime.
+No hace falta reconstruir Docker: solo corre PagaYa + PostgreSQL.
+
+--------------------------------------------------------------------------------
+6) ACCESO DESDE EL MOVIL (opcional)
+--------------------------------------------------------------------------------
+
+./scripts/arrancar-movil.sh            # ngrok + QR (URL pública HTTPS)
+./scripts/arrancar-movil.sh --lan      # IP del Wi-Fi + QR (sin túnel)
+./scripts/arrancar-movil.sh status     # ver URL del túnel
+./scripts/arrancar-movil.sh stop       # detener ngrok
+
+El QR se guarda en capturas/QR_Tienda_G6.png y se regenera en cada arranque
+porque la URL gratuita de ngrok cambia. Si aparece ERR_NGROK_6024, pulsa
+«Visit Site» una vez en el navegador del móvil.
+
+--------------------------------------------------------------------------------
+7) VERIFICACION RAPIDA CON PLAYWRIGHT (opcional)
+--------------------------------------------------------------------------------
+
+python ~/.cache/g6-run/verificar_cuenta_cabecera.py
+
+Comprueba: botón visible en la cabecera, pago bloqueado sin cuenta, registro,
+login y pago real con PagaYa, sin errores de consola.
+================================================================================

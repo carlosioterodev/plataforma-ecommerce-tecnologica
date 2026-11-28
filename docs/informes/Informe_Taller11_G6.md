@@ -96,7 +96,7 @@ puede completar con los datos actuales.
 
 ## 4. Parte 2 · Diagrama de arquitectura
 
-![Diagrama de arquitectura del Grupo 6](capturas/Diagrama_Arquitectura_G6.png)
+![Diagrama de arquitectura del Grupo 6](../../assets/capturas/Diagrama_Arquitectura_G6.png)
 
 El diagrama cumple los cinco requisitos:
 
@@ -104,7 +104,7 @@ El diagrama cumple los cinco requisitos:
 2. Capas con nombres reales: `PedidoController`, `PedidoService`, `PagaYaCliente`,
    `PedidoRepository`, `InventarioRepository`, `Peticion`, `Respuesta`, `Validador`, `Json`.
 3. Base propia `tienda_g6` (`pedido`, `producto`, `linea_pedido`); la API Key está en
-   `g6-backend/tienda-g6.properties`, **nunca** en el código ni en el navegador.
+   `apps/backend/tienda-g6.properties`, **nunca** en el código ni en el navegador.
 4. Protocolos y puertos: navegador → servidor G6 HTTP/JSON `:8081` (`:8085` en pruebas
    locales) → PagaYa HTTP/JSON `:8080` (`:8090` local) con cabecera `X-Api-Key`.
 5. La app **Billetera** (`:8080/billetera`) es el canal por el que el cliente aprueba o
@@ -115,7 +115,7 @@ El diagrama cumple los cinco requisitos:
 ## 5. Parte 3 · Contratos
 
 El detalle completo, con formatos de error e idempotencia, está en
-[`CONTRATO-G6.md`](CONTRATO-G6.md). Resumen:
+[`CONTRATO-G6.md`](../contratos/CONTRATO-G6.md). Resumen:
 
 ### A. API propia del negocio
 
@@ -190,7 +190,7 @@ CREATE TABLE cliente (
 
 En MariaDB/MySQL sería `BIGINT AUTO_INCREMENT`, `DECIMAL(10,2)` y `DATETIME`; la lógica
 y los `PreparedStatement` son idénticos. Scripts ejecutables:
-`g6-backend/sql/01-esquema.sql` y `g6-backend/sql/02-inventario.sql` (18 productos).
+`apps/backend/sql/01-esquema.sql` y `apps/backend/sql/02-inventario.sql` (18 productos).
 
 ### Backlog del MVP (6 historias)
 
@@ -203,7 +203,7 @@ y los `PreparedStatement` son idénticos. Scripts ejecutables:
 | 4 | Como cliente quiero recibir la confirmación del pago para saber que mi pedido está listo. | Dado un cobro aprobado, cuando la página consulta, entonces el estado es `PAGADO` y se descuenta el stock; si rechaza o vence, la reserva se libera. | `GET /api/pedidos/{id}` → `GET /api/cobros/{id}` |
 | 5 | Como cliente quiero cancelar y recuperar mi dinero para no pagar algo que no quiero. | Dado un pedido pagado, cuando cancelo, entonces PagaYa reembolsa y el stock vuelve; si estaba pendiente solo se anula. | `POST /api/pedidos/{id}/cancelar` → `/anular` o `/reembolso` |
 
-Detalle completo en [`BACKLOG_G6.md`](BACKLOG_G6.md).
+Detalle completo en [`BACKLOG_G6.md`](../BACKLOG_G6.md).
 **Siguientes pasos (fuera del MVP):** roles sobre el registro ya implementado,
 notificaciones en vez de polling, reportes de ventas, reposición automática de stock.
 
@@ -211,7 +211,7 @@ notificaciones en vez de polling, reportes de ventas, reposición automática de
 
 ## 7. Procedimiento y capturas
 
-1. Se encendió PagaYa local (`pagaya-api` en Docker) y se verificó `/api/salud`.
+1. Se encendió PagaYa local (`apps/pagaya-api` en Docker) y se verificó `/api/salud`.
 2. Se ejecutaron los 8 pasos de la Parte 1 con la API Key del comercio G6 y se anotaron
    códigos y mensajes (sección 3).
 3. Se dibujó el diagrama de arquitectura (sección 4) y se escribieron los contratos (sección 5).
@@ -222,15 +222,15 @@ notificaciones en vez de polling, reportes de ventas, reposición automática de
 
 **Cobro pendiente en la billetera del cliente**
 
-![Billetera con cobro pendiente](capturas/g6_billetera_pendiente.png)
+![Billetera con cobro pendiente](../../assets/capturas/g6_billetera_pendiente.png)
 
 **Tienda esperando la aprobación (polling cada 3 s)**
 
-![Tienda esperando pago](capturas/g6_tienda_esperando.png)
+![Tienda esperando pago](../../assets/capturas/g6_tienda_esperando.png)
 
 **Pago aprobado en la tienda**
 
-![Pago aprobado](capturas/g6_tienda_pagado.png)
+![Pago aprobado](../../assets/capturas/g6_tienda_pagado.png)
 
 ---
 

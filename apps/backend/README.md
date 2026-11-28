@@ -2,7 +2,7 @@
 
 Backend Java del grupo 6 para el proyecto de Programación V (UNACHI).
 Integra el pago con **PagaYa** (billetera simulada del docente) siguiendo el
-patrón cliente-servidor y el contrato `CONTRATO-PAGAYA.md`.
+patrón cliente-servidor y el contrato [`CONTRATO-PAGAYA.md`](../../docs/contratos/CONTRATO-PAGAYA.md).
 
 ```
 [Página web G6] --HTTP--> [Este servidor :8081] --HTTP + X-Api-Key--> [PagaYa :8080]
@@ -15,7 +15,7 @@ vive únicamente en `tienda-g6.properties`.
 ## Estructura (misma capas que la tienda-modelo del kit)
 
 ```
-g6-backend/
+apps/backend/
 ├── src/pa/ac/unachi/g6/
 │   ├── TiendaG6.java              Servidor HTTP 8081 + página web estática
 │   ├── controller/PedidoController   Rutas API propias (contrato del frontend)

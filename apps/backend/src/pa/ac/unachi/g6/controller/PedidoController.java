@@ -22,7 +22,7 @@ import java.util.Map;
  * API PROPIA de G6 TechStore (la que consume la página web del grupo). La tienda
  * es SERVIDOR para su web y CLIENTE de PagaYa a la vez.
  *
- * Contrato asumido con el frontend (g6-backend/web/js/pagaya.js):
+ * Contrato asumido con el frontend (apps/storefront/lib/g6-api.ts):
  *   GET  /api/productos          catálogo con disponible y alerta de stock bajo
  *   POST /api/pedidos            cuerpo {telefono, nombre, descripcion, referencia,
  *                                monto, detalle, items:[{id,cantidad}]}

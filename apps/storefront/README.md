@@ -14,7 +14,7 @@ y todo el flujo de cuenta, stock reservado y pagos con PagaYa se conserva.
   `/api/productos`, `/api/clientes`, `/api/clientes/login`, `/api/pedidos`,
   `/api/pedidos/{id}` y `/api/pedidos/{id}/cancelar`.
 - `lib/g6-admin-api.ts`: sesión, login/logout y datos del CRM (`/api/admin/...`).
-- `public/img/pN.*`: fotos del catálogo, copiadas desde `g6-frontend/img/`.
+- `public/img/pN.*`: fotos del catálogo, copiadas desde `apps/storefront-legacy/img/`.
 - `next.config.mjs`: `output: 'export'` + `trailingSlash: true`.
 
 La API Key de PagaYa y el PIN hasheado de los clientes **nunca** llegan al
@@ -42,7 +42,7 @@ estático servido por el backend.
 pnpm build          # genera out/
 ```
 
-`scripts/arrancar-todo.sh` hace el build y copia `out/` a `g6-backend/web/`;
+`tools/scripts/arrancar-todo.sh` hace el build y copia `out/` a `apps/backend/web/`;
 el backend Java sirve ese contenido en `http://localhost:8085/`. No se ejecuta
 ningún servidor Node en producción.
 

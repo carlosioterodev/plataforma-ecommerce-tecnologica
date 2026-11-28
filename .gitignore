@@ -1,6 +1,6 @@
 # ---------------- Secretos y configuración real ----------------
 # La API Key y la URL de PagaYa viven SOLO en el servidor.
-g6-backend/tienda-g6.properties
+apps/backend/tienda-g6.properties
 **/tienda-g6.properties
 !**/tienda-g6.properties.example
 **/pagaya.properties
@@ -10,15 +10,17 @@ g6-backend/tienda-g6.properties
 
 # PagaYa y la Tienda Modelo son del docente: se ejecutan desde su kit,
 # no se versionan (sus SQL de ejemplo contienen API Keys de otros grupos).
-pagaya-api/
+apps/pagaya-api/
 
 # ---------------- Compilados y dependencias ----------------
 *.class
+__pycache__/
+*.py[cod]
 build/
 out/
 target/
 *.jar
-!g6-backend/lib/*.jar
+!apps/backend/lib/*.jar
 
 # ---------------- Sistema operativo / editor ----------------
 .DS_Store
@@ -32,5 +34,5 @@ Thumbs.db
 *.log
 
 # QR generado: apunta a una IP local o a una URL efímera de ngrok;
-# se regenera en cada arranque con scripts/arrancar-movil.sh.
-capturas/QR_Tienda_G6.png
+# se regenera en cada arranque con tools/scripts/arrancar-movil.sh.
+assets/capturas/QR_Tienda_G6.png

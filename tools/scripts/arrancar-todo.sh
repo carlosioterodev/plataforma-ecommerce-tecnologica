@@ -2,25 +2,25 @@
 # =====================================================================
 # G6 TechStore · arranque automático completo
 #
-#   ./scripts/arrancar-todo.sh              → modo LOCAL (8085 + PagaYa 8090)
-#   ./scripts/arrancar-todo.sh --entrega    → modo ENTREGA (8081 + PagaYa del docente)
-#   ./scripts/arrancar-todo.sh status       → ver estado y URLs
-#   ./scripts/arrancar-todo.sh reset        → limpiar datos de prueba
-#   ./scripts/arrancar-todo.sh stop         → apagar backend y Docker
+#   ./tools/scripts/arrancar-todo.sh              → modo LOCAL (8085 + PagaYa 8090)
+#   ./tools/scripts/arrancar-todo.sh --entrega    → modo ENTREGA (8081 + PagaYa del docente)
+#   ./tools/scripts/arrancar-todo.sh status       → ver estado y URLs
+#   ./tools/scripts/arrancar-todo.sh reset        → limpiar datos de prueba
+#   ./tools/scripts/arrancar-todo.sh stop         → apagar backend y Docker
 #
 # Opciones:
 #   --ip IP       IP/host de la PagaYa del docente (modo entrega)
 #   --api-key KEY API Key del comercio (modo entrega; si no, se pide oculta)
 #   G6_ADMIN_PIN  PIN del CRM /admin/ (si no, se pide oculta la primera vez)
 #   --no-compile  reutilizar el jar existente
-#   --no-build-frontend  reutilizar g6-frontend-next/out/ existente
+#   --no-build-frontend  reutilizar apps/storefront/out/ existente
 # =====================================================================
 set -euo pipefail
 
-KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PROY="$(cd "$KIT/../.." && pwd)"
 DOCKER_DIR="$PROY/pagaya-docker"
-BACKEND="$KIT/g6-backend"
+BACKEND="$KIT/apps/backend"
 PROPS="$BACKEND/tienda-g6.properties"
 RUN_DIR="$HOME/.cache/g6-run"
 BACKUP="$RUN_DIR/tienda-g6.properties.backup"
@@ -127,7 +127,7 @@ configure_local() {
   pin="$(obtener_pin_admin)"
   write_properties "8085" "http://localhost:8090" "" "$pin"
   cp "$PROPS" "$BACKUP"   # conserva el PIN elegido para futuros arranques
-  (cd "$KIT" && python3 scripts/preparar-entrega.py --local >/dev/null)
+  (cd "$KIT" && python3 tools/scripts/preparar-entrega.py --local >/dev/null)
   PUERTO=8085
   PAGA_BASE="http://localhost:8090"
 }
@@ -151,7 +151,7 @@ configure_entrega() {
   pin="$(obtener_pin_admin)"
   write_properties "8081" "$PAGA_BASE" "$API_KEY" "$pin"
   cp "$PROPS" "$BACKUP"   # conserva el PIN elegido para futuros arranques
-  (cd "$KIT" && python3 scripts/preparar-entrega.py --entrega >/dev/null)
+  (cd "$KIT" && python3 tools/scripts/preparar-entrega.py --entrega >/dev/null)
   PUERTO=8081
   say "API Key configurada en el servidor (oculta, no se imprime)"
 }
@@ -208,9 +208,9 @@ ejecutar_pnpm() {
 }
 
 sincronizar_frontend() {
-  # La fuente es el repo Next.js (g6-frontend-next). Se genera un export
-  # estático y el backend Java sirve out/ desde g6-backend/web/ en :8085.
-  local proyecto="$KIT/g6-frontend-next" origen="$KIT/g6-frontend-next/out" destino="$BACKEND/web"
+  # La fuente es el repo Next.js (apps/storefront). Se genera un export
+  # estático y el backend Java sirve out/ desde apps/backend/web/ en :8085.
+  local proyecto="$KIT/apps/storefront" origen="$KIT/apps/storefront/out" destino="$BACKEND/web"
   [ -d "$proyecto" ] || die "Falta $proyecto (clonar https://github.com/carlosioterodev/plataforma-ecommerce-tecnologica)"
   if [ "$SKIP_FRONTEND_BUILD" -eq 0 ]; then
     if [ ! -d "$proyecto/node_modules" ]; then

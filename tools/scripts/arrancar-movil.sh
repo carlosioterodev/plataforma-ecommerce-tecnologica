@@ -2,19 +2,19 @@
 # =====================================================================
 # G6 TechStore · acceso desde el móvil
 #
-#   ./scripts/arrancar-movil.sh                  → ngrok + QR (URL pública HTTPS)
-#   ./scripts/arrancar-movil.sh --lan            → IP del Wi-Fi + QR (sin túnel)
-#   ./scripts/arrancar-movil.sh status           → ver URL del túnel
-#   ./scripts/arrancar-movil.sh stop             → detener ngrok
-#   ./scripts/arrancar-movil.sh --auth-token T   → guardar token de ngrok y arrancar
+#   ./tools/scripts/arrancar-movil.sh                  → ngrok + QR (URL pública HTTPS)
+#   ./tools/scripts/arrancar-movil.sh --lan            → IP del Wi-Fi + QR (sin túnel)
+#   ./tools/scripts/arrancar-movil.sh status           → ver URL del túnel
+#   ./tools/scripts/arrancar-movil.sh stop             → detener ngrok
+#   ./tools/scripts/arrancar-movil.sh --auth-token T   → guardar token de ngrok y arrancar
 #
 # El authtoken se guarda en ~/.config/ngrok/ngrok.yml (nunca en el repo).
-# El QR se guarda en capturas/QR_Tienda_G6.png y se regenera en cada arranque
+# El QR se guarda en assets/capturas/QR_Tienda_G6.png y se regenera en cada arranque
 # porque la URL gratuita de ngrok cambia al abrir el túnel.
 # =====================================================================
 set -euo pipefail
 
-KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 RUN_DIR="$HOME/.cache/g6-run"
 PIDFILE="$RUN_DIR/ngrok.pid"
 URLFILE="$RUN_DIR/ngrok-url.txt"
@@ -23,8 +23,8 @@ NGROK="$HOME/.local/bin/ngrok"
 NGROK_CFG="$HOME/.config/ngrok/ngrok.yml"
 QR_PREFIX="$HOME/.local/share/g6-movil"
 QR_BIN="$QR_PREFIX/node_modules/qrcode/bin/qrcode"
-QR_PNG="$KIT/capturas/QR_Tienda_G6.png"
-PROPS="$KIT/g6-backend/tienda-g6.properties"
+QR_PNG="$KIT/assets/capturas/QR_Tienda_G6.png"
+PROPS="$KIT/apps/backend/tienda-g6.properties"
 
 CMD="start"
 MODE="ngrok"
@@ -62,7 +62,7 @@ puerto_backend() {
 verificar_backend() {
   local p="$1"
   curl -fsS --max-time 3 "http://localhost:$p/api/salud" >/dev/null 2>&1 || \
-    die "El backend no responde en :$p. Arráncalo antes: ./scripts/arrancar-todo.sh"
+    die "El backend no responde en :$p. Arráncalo antes: ./tools/scripts/arrancar-todo.sh"
 }
 
 ip_lan() {

@@ -4,11 +4,11 @@
 
 - [ ] PagaYa del docente arriba: `http://IP-DOCENTE:8080/api/salud` → `estado=OK`.
 - [ ] Billetera abierta en `http://IP-DOCENTE:8080/billetera` con el celular del compañero y PIN.
-- [ ] `python scripts/preparar-entrega.py --entrega` (ambos `pagaya.js` apuntan a `:8081`).
-- [ ] `g6-backend/tienda-g6.properties`: `puerto=8081`, `pagaya.url=http://IP-DOCENTE:8080`,
+- [ ] `python tools/scripts/preparar-entrega.py --entrega` (ambos `pagaya.js` apuntan a `:8081`).
+- [ ] `apps/backend/tienda-g6.properties`: `puerto=8081`, `pagaya.url=http://IP-DOCENTE:8080`,
       `pagaya.apiKey=` la clave que dio el docente. **No mostrar la clave en pantalla.**
 - [ ] Base `tienda_g6` montada: `01-esquema.sql` + `02-inventario.sql`; 18 productos, `reservado=0`.
-- [ ] `cd g6-backend && ./compilar.sh && ./iniciar.sh` y `curl http://localhost:8081/api/salud`.
+- [ ] `cd apps/backend && ./compilar.sh && ./iniciar.sh` y `curl http://localhost:8081/api/salud`.
 
 ---
 
@@ -22,7 +22,7 @@
 > la API Key, que está en `tienda-g6.properties` y no se sube a Git. El cliente aprueba
 > el cobro en la app Billetera del docente.»
 
-Mostrar el diagrama: `capturas/Diagrama_Arquitectura_G6.png`.
+Mostrar el diagrama: `assets/capturas/Diagrama_Arquitectura_G6.png`.
 
 ## Minuto 0:45–1:45 · Catálogo real y regla propia
 
@@ -87,13 +87,13 @@ Ejecutar `curl -X POST http://localhost:8081/api/pedidos/{id}/cancelar`.
 
 | Situación | Acción |
 | --- | --- |
-| `API_BASE` sigue en 8085 | `python scripts/preparar-entrega.py --entrega` y recargar la página (Ctrl+F5) |
+| `API_BASE` sigue en 8085 | `python tools/scripts/preparar-entrega.py --entrega` y recargar la página (Ctrl+F5) |
 | `/api/salud` dice `pagaYa=SIN CONEXIÓN` | Revisar IP, firewall y la API Key en `tienda-g6.properties`; reiniciar el backend |
 | El cobro no aparece en la billetera | Confirmar que el teléfono tenga cuenta y que `pagaya.url` apunte al docente |
 | Quedó un cobro PENDIENTE de prueba | Anularlo desde la billetera o `POST /api/pedidos/{id}/cancelar` |
 | Stock alterado por las pruebas | `TRUNCATE pedido RESTART IDENTITY CASCADE;` y repetir `02-inventario.sql` |
-| En el móvil sale «You are about to visit…» de ngrok | Es el aviso del plan gratuito: pulsa **Visit Site** una vez; después carga la tienda. Si ves una versión vieja, cierra la pestaña y escanea el QR actual (`./scripts/arrancar-movil.sh status`). |
-| El móvil no conecta por Wi-Fi | Usa ngrok, o comprueba el firewall: `./scripts/arrancar-movil.sh --lan` genera un QR con la IP local. |
+| En el móvil sale «You are about to visit…» de ngrok | Es el aviso del plan gratuito: pulsa **Visit Site** una vez; después carga la tienda. Si ves una versión vieja, cierra la pestaña y escanea el QR actual (`./tools/scripts/arrancar-movil.sh status`). |
+| El móvil no conecta por Wi-Fi | Usa ngrok, o comprueba el firewall: `./tools/scripts/arrancar-movil.sh --lan` genera un QR con la IP local. |
 
 ## Estado limpio recomendado antes de la demo
 

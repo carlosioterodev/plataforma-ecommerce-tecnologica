@@ -1,7 +1,7 @@
 """Verificación del CRM de solo lectura en /admin/.
 
 Uso (con el stack arrancado):
-    python scripts/verificacion/verificar_admin.py
+    python tools/scripts/verificacion/verificar_admin.py
 
 El PIN se lee del properties real (ignorado por Git) y nunca se imprime.
 """
@@ -9,8 +9,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-KIT = Path(__file__).resolve().parents[2]
-PROPS = KIT / 'g6-backend' / 'tienda-g6.properties'
+KIT = Path(__file__).resolve().parents[3]
+PROPS = KIT / 'apps' / 'backend' / 'tienda-g6.properties'
 URL = 'http://localhost:8085/admin/'
 CAPTURAS = Path.home() / '.cache' / 'g6-run'
 
@@ -19,7 +19,7 @@ for linea in PROPS.read_text(encoding='utf-8').splitlines():
     if linea.strip().startswith('admin.pin='):
         PIN = linea.split('=', 1)[1].strip()
 if not PIN:
-    raise SystemExit('Falta admin.pin en g6-backend/tienda-g6.properties')
+    raise SystemExit('Falta admin.pin en apps/backend/tienda-g6.properties')
 
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)

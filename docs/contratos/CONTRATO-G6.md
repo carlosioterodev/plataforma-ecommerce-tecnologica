@@ -6,7 +6,7 @@ Este documento tiene **dos contratos**:
 - **B.** El que nuestro servidor consume de **PagaYa** (`puerto 8080`; en pruebas locales `8090`).
 
 La página **nunca** llama a PagaYa. La API Key y la URL de PagaYa viven solo en
-`g6-backend/tienda-g6.properties` (se entrega `tienda-g6.properties.example`).
+`apps/backend/tienda-g6.properties` (se entrega `tienda-g6.properties.example`).
 
 ---
 

@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Ajusta el frontend G6 para usar SIEMPRE el mismo origen.
+"""Ajusta el frontend heredado G6 para usar SIEMPRE el mismo origen.
 
-Uso (desde la raíz del kit):
-    python scripts/preparar-entrega.py --local     # backend de pruebas en :8085
-    python scripts/preparar-entrega.py --entrega   # puerto contratado :8081
+Uso (desde cualquier directorio):
+    python tools/scripts/preparar-entrega.py --local     # backend de pruebas en :8085
+    python tools/scripts/preparar-entrega.py --entrega   # puerto contratado :8081
 
-API_BASE queda vacío: el navegador llama al mismo host y puerto desde el que
-cargó la página. Así funciona sin reeditar nada en localhost, en la IP de la
-red, con ngrok o en la entrega. La URL de PagaYa y la API Key se configuran
-en g6-backend/tienda-g6.properties (nunca se versionan).
+El frontend actual (apps/storefront) ya usa rutas same-origin: su `API_BASE`
+está vacío en el código fuente y no necesita este ajuste. Este script solo
+actualiza el demo histórico `apps/storefront-legacy/js/pagaya.js`.
+
+La URL de PagaYa y la API Key se configuran en
+`apps/backend/tienda-g6.properties` (nunca se versionan).
 """
 import argparse
 import re
 from pathlib import Path
 
-ARCHIVOS = [
-    Path("g6-backend/web/js/pagaya.js"),
-    Path("g6-frontend/js/pagaya.js"),
-]
+RAIZ = Path(__file__).resolve().parents[2]
+ARCHIVOS = [RAIZ / "apps/storefront-legacy/js/pagaya.js"]
 
 API_BASE_NUEVA = "const API_BASE = '';   // mismo origen: localhost, IP de red o ngrok"
 
@@ -52,10 +52,10 @@ def main():
             print("No se pudo actualizar %s (API_BASE=%d, DEMO=%d)" % (ruta, n_api, n_demo))
             continue
         ruta.write_text(texto, encoding="utf-8")
-        print("%s -> API_BASE mismo origen (%s)" % (ruta, modo))
+        print("%s -> API_BASE mismo origen (%s)" % (ruta.relative_to(RAIZ), modo))
 
-    print("\nRecuerda: en tienda-g6.properties usa pagaya.url=http://IP-DOCENTE:8080 "
-          "y la API Key que te entregue el docente.")
+    print("\nRecuerda: en apps/backend/tienda-g6.properties usa "
+          "pagaya.url=http://IP-DOCENTE:8080 y la API Key que te entregue el docente.")
 
 
 if __name__ == "__main__":

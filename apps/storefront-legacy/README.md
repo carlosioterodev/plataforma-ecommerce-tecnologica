@@ -6,7 +6,7 @@ Interfaz del negocio para el taller/proyecto de Programación V (UNACHI).
 ## Archivos
 
 ```
-g6-frontend/
+apps/storefront-legacy/
 ├── index.html            Página única del negocio
 ├── css/estilos.css       Tema dark tech (sin frameworks)
 ├── css/responsive.css    Tablet y móvil

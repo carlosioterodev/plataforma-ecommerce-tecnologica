@@ -5,7 +5,7 @@ G6 TECHSTORE + PAGAYA - COMANDOS MANUALES
 Proyecto : G6 TechStore (tienda) + PagaYa (billetera simulada)
 Kit      : ProgV_S11_Kit_PagaYa Enrique/ProgV_S11_Kit_PagaYa
 Nota     : la API Key de PagaYa NO se escribe en este archivo; ya está en
-           g6-backend/tienda-g6.properties y su copia en
+           apps/backend/tienda-g6.properties y su copia en
            ~/.cache/g6-run/tienda-g6.properties.backup
 
 Copia y pega estas dos líneas primero (la ruta tiene espacios, por eso va entre
@@ -18,18 +18,18 @@ cd "$KIT"
 1) ARRANQUE RAPIDO (recomendado)
 --------------------------------------------------------------------------------
 
-./scripts/arrancar-todo.sh
+./tools/scripts/arrancar-todo.sh
 
 Ese script hace TODO: levanta PostgreSQL + PagaYa con Docker, crea la base,
 carga el inventario (18 productos), compila el frontend Next.js de
-g6-frontend-next/ (`pnpm build` -> out/), copia ese export estático a
-g6-backend/web/, compila el jar, reinicia el backend y deja el puerto 8085
+apps/storefront/ (`pnpm build` -> out/), copia ese export estático a
+apps/backend/web/, compila el jar, reinicia el backend y deja el puerto 8085
 respondiendo. No hace falta correr Node en producción: Java sirve el export.
 
 El frontend nuevo viene de:
   https://github.com/carlosioterodev/plataforma-ecommerce-tecnologica
 Si solo quieres reciclar el out/ anterior sin reconstruir:
-  ./scripts/arrancar-todo.sh --no-build-frontend
+  ./tools/scripts/arrancar-todo.sh --no-build-frontend
 
 --------------------------------------------------------------------------------
 2) ARRANQUE MANUAL PASO A PASO (sin el script)
@@ -43,28 +43,28 @@ docker exec pagaya-db pg_isready -U pagaya -d pagaya
 cd "$KIT"
 
 --- 2.2 Crear base, esquema e inventario (la primera vez; luego es seguro) ---
-docker exec -i pagaya-db psql -U pagaya -d pagaya -f - < g6-backend/sql/00-crear-base.sql
-docker exec -i pagaya-db psql -U pagaya -d tienda_g6 -f - < g6-backend/sql/01-esquema.sql
-docker exec -i pagaya-db psql -U pagaya -d tienda_g6 -f - < g6-backend/sql/02-inventario.sql
+docker exec -i pagaya-db psql -U pagaya -d pagaya -f - < apps/backend/sql/00-crear-base.sql
+docker exec -i pagaya-db psql -U pagaya -d tienda_g6 -f - < apps/backend/sql/01-esquema.sql
+docker exec -i pagaya-db psql -U pagaya -d tienda_g6 -f - < apps/backend/sql/02-inventario.sql
 
 --- 2.3 Generar y sincronizar el frontend que sirve el backend ---
-g6-frontend-next/ es la fuente (Next.js 16 + React 19 + Tailwind 4);
-su export estático se copia a g6-backend/web/, que es lo que sirve :8085.
-cd "$KIT/g6-frontend-next"
+apps/storefront/ es la fuente (Next.js 16 + React 19 + Tailwind 4);
+su export estático se copia a apps/backend/web/, que es lo que sirve :8085.
+cd "$KIT/apps/storefront"
 node ~/.cache/node/corepack/pnpm/12.3.4/bin/pnpm.mjs install --frozen-lockfile
 node ~/.cache/node/corepack/pnpm/12.3.4/bin/pnpm.mjs build
 cd "$KIT"
-find g6-backend/web -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-cp -R g6-frontend-next/out/. g6-backend/web/
-python3 scripts/preparar-entrega.py --local
+find apps/backend/web -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+cp -R apps/storefront/out/. apps/backend/web/
+python3 tools/scripts/preparar-entrega.py --local
 Si tu sistema tiene un ejecutable pnpm global, puedes usar `pnpm install` y
 `pnpm build` en lugar de la ruta larga de corepack.
 
 --- 2.4 Configurar properties (modo local :8085 -> PagaYa :8090) ---
 Si existe la copia de seguridad del script, recupérala:
-[ -f ~/.cache/g6-run/tienda-g6.properties.backup ] && cp ~/.cache/g6-run/tienda-g6.properties.backup g6-backend/tienda-g6.properties
+[ -f ~/.cache/g6-run/tienda-g6.properties.backup ] && cp ~/.cache/g6-run/tienda-g6.properties.backup apps/backend/tienda-g6.properties
 Si no existe, parte del ejemplo y pon la API Key local:
-cp g6-backend/tienda-g6.properties.example g6-backend/tienda-g6.properties
+cp apps/backend/tienda-g6.properties.example apps/backend/tienda-g6.properties
 Luego verifica/ajusta estas claves dentro del archivo:
   puerto=8085
   pagaya.url=http://localhost:8090
@@ -79,7 +79,7 @@ pide oculto la primera vez o se toma de la variable G6_ADMIN_PIN. El valor no
 se imprime ni se guarda en el navegador.
 
 --- 2.5 Compilar y arrancar el backend ---
-cd "$KIT/g6-backend"
+cd "$KIT/apps/backend"
 ./compilar.sh
 nohup ./iniciar.sh > ~/.cache/g6-run/g6-backend.log 2>&1 &
 echo $! > ~/.cache/g6-run/g6-backend.pid
@@ -95,14 +95,14 @@ curl -fsS http://localhost:8085/api/productos | head -c 300
 --------------------------------------------------------------------------------
 
 Ver estado general (contenedores, endpoints y PID del backend):
-./scripts/arrancar-todo.sh status
+./tools/scripts/arrancar-todo.sh status
 
 Limpiar datos de prueba (0 pedidos, 18 productos, reservado 0; Ana B/. 600;
 la cuenta de la tienda se recrea con PIN 1234):
-./scripts/arrancar-todo.sh reset
+./tools/scripts/arrancar-todo.sh reset
 
 Apagar backend y contenedores (los datos se conservan):
-./scripts/arrancar-todo.sh stop
+./tools/scripts/arrancar-todo.sh stop
 
 Ver logs:
 tail -f ~/.cache/g6-run/g6-backend.log
@@ -159,7 +159,7 @@ GET /api/pedidos/{id} (polling), GET /api/productos, GET /api/salud.
 5) MODO ENTREGA (PagaYa del docente, puerto 8081)
 --------------------------------------------------------------------------------
 
-./scripts/arrancar-todo.sh --entrega --ip IP_DEL_DOCENTE
+./tools/scripts/arrancar-todo.sh --entrega --ip IP_DEL_DOCENTE
 El script pregunta la API Key de forma oculta y NO la imprime.
 No hace falta reconstruir Docker: solo corre PagaYa + PostgreSQL.
 
@@ -167,12 +167,12 @@ No hace falta reconstruir Docker: solo corre PagaYa + PostgreSQL.
 6) ACCESO DESDE EL MOVIL (opcional)
 --------------------------------------------------------------------------------
 
-./scripts/arrancar-movil.sh            # ngrok + QR (URL pública HTTPS)
-./scripts/arrancar-movil.sh --lan      # IP del Wi-Fi + QR (sin túnel)
-./scripts/arrancar-movil.sh status     # ver URL del túnel
-./scripts/arrancar-movil.sh stop       # detener ngrok
+./tools/scripts/arrancar-movil.sh            # ngrok + QR (URL pública HTTPS)
+./tools/scripts/arrancar-movil.sh --lan      # IP del Wi-Fi + QR (sin túnel)
+./tools/scripts/arrancar-movil.sh status     # ver URL del túnel
+./tools/scripts/arrancar-movil.sh stop       # detener ngrok
 
-El QR se guarda en capturas/QR_Tienda_G6.png y se regenera en cada arranque
+El QR se guarda en assets/capturas/QR_Tienda_G6.png y se regenera en cada arranque
 porque la URL gratuita de ngrok cambia. Si aparece ERR_NGROK_6024, pulsa
 «Visit Site» una vez en el navegador del móvil.
 
@@ -180,14 +180,14 @@ porque la URL gratuita de ngrok cambia. Si aparece ERR_NGROK_6024, pulsa
 7) VERIFICACION RAPIDA CON PLAYWRIGHT (opcional)
 --------------------------------------------------------------------------------
 
-python scripts/verificacion/verificar_g6_next.py            # catálogo y cuenta
-python scripts/verificacion/verificar_g6_next_flujo.py      # bloqueo, login, pago real
-python scripts/verificacion/verificar_g6_next_extra.py      # registro, reserva, cancelación
-python scripts/verificacion/verificar_g6_next_movil.py      # vista móvil sin desbordes
-python scripts/verificacion/verificar_admin.py              # CRM: login PIN, KPIs, tablas, logout
-python scripts/verificacion/verificar_ngrok.py              # túnel + aviso Visit Site
+python tools/scripts/verificacion/verificar_g6_next.py            # catálogo y cuenta
+python tools/scripts/verificacion/verificar_g6_next_flujo.py      # bloqueo, login, pago real
+python tools/scripts/verificacion/verificar_g6_next_extra.py      # registro, reserva, cancelación
+python tools/scripts/verificacion/verificar_g6_next_movil.py      # vista móvil sin desbordes
+python tools/scripts/verificacion/verificar_admin.py              # CRM: login PIN, KPIs, tablas, logout
+python tools/scripts/verificacion/verificar_ngrok.py              # túnel + aviso Visit Site
 
 Comprueban: 18 productos, botón visible en la cabecera, pago bloqueado sin
 cuenta, registro/login, reserva de stock, pago real y cancelación con PagaYa,
-sin errores de consola. Antes del flujo real: ./scripts/arrancar-todo.sh reset
+sin errores de consola. Antes del flujo real: ./tools/scripts/arrancar-todo.sh reset
 ================================================================================

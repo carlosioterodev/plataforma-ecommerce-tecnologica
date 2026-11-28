@@ -130,8 +130,8 @@ Billetera PagaYa   http://localhost:8090/billetera
 Base de datos      localhost:5433 / tienda_g6 (usuario pagaya; clave la del script)
 
 Cuenta de prueba en PagaYa: 60000001  PIN 1234  (saldo B/. 600.00 tras reset)
-En la web, «Crear cuenta / Iniciar sesión» está en la cabecera. Hay que tener
-una cuenta activa en la tienda para poder pagar.
+En la web, «Iniciar sesión» está en la cabecera; las cuentas las crea el
+administrador. Hay que tener una cuenta activa en la tienda para poder pagar.
 
 --------------------------------------------------------------------------------
 4.1) CRM DE SOLO LECTURA (/admin/)

@@ -9,13 +9,11 @@ import {
   crearPedido,
   iniciarSesion,
   obtenerProductos,
-  registrarCliente,
   type ClienteSesion,
   type G6Producto,
 } from '@/lib/g6-api'
 
 type CartLine = { product: G6Producto; quantity: number }
-type ModoCuenta = 'registro' | 'login'
 type FasePago = 'esperando' | 'pagado' | 'fallo' | 'cancelado'
 
 const CLAVE_CLIENTE = 'g6Cliente'
@@ -83,8 +81,6 @@ export function Storefront() {
 
   const [cliente, setCliente] = useState<ClienteSesion | null>(null)
   const [cuentaAbierta, setCuentaAbierta] = useState(false)
-  const [modoCuenta, setModoCuenta] = useState<ModoCuenta>('registro')
-  const [nombre, setNombre] = useState('')
   const [telefono, setTelefono] = useState('')
   const [pin, setPin] = useState('')
   const [cuentaError, setCuentaError] = useState('')
@@ -193,8 +189,8 @@ export function Storefront() {
       : cart.map((linea) => linea.product.id === id ? { ...linea, quantity: Math.min(quantity, tope) } : linea))
   }
 
-  function abrirCuenta(modo: ModoCuenta, mensaje = '') {
-    setModoCuenta(modo)
+  // Las cuentas G6 las crea el administrador; la tienda solo permite iniciar sesión.
+  function abrirCuenta(mensaje = '') {
     setCuentaError(mensaje)
     setPin('')
     setCuentaAbierta(true)
@@ -212,9 +208,7 @@ export function Storefront() {
     setCuentaEnviando(true)
     setCuentaError('')
     try {
-      const datos = modoCuenta === 'registro'
-        ? await registrarCliente({ nombre: nombre.trim(), telefono: telefono.trim(), pin })
-        : await iniciarSesion({ telefono: telefono.trim(), pin })
+      const datos = await iniciarSesion({ telefono: telefono.trim(), pin })
       setCliente(datos)
       guardarCliente(datos)
       setCuentaAbierta(false)
@@ -267,7 +261,7 @@ export function Storefront() {
     if (!cliente) {
       cartDialogRef.current?.close()
       setCartOpen(false)
-      abrirCuenta('login', 'Necesitas una cuenta activa para comprar. Crea una cuenta o inicia sesión.')
+      abrirCuenta('Necesitas una cuenta activa para comprar. Inicia sesión con tus credenciales G6.')
       return
     }
     if (!cart.length) return
@@ -334,9 +328,9 @@ export function Storefront() {
         <div className="header-actions">
           <a className="admin-link" href="/admin/" aria-label="Panel de administración G6 (solo lectura)">Admin</a>
           <label className="search-box"><Search size={16} aria-hidden="true" /><span className="sr-only">Buscar productos</span><input value={search} onChange={(evento) => setSearch(evento.target.value)} placeholder="Buscar tecnología" /></label>
-          <button id="btnRegistrar" className="account-trigger" onClick={() => abrirCuenta(cliente ? 'login' : 'registro')} aria-label={cliente ? `Cuenta de ${cliente.nombre}` : 'Crear cuenta o iniciar sesión'}>
+          <button id="btnRegistrar" className="account-trigger" onClick={() => abrirCuenta()} aria-label={cliente ? `Cuenta de ${cliente.nombre}` : 'Iniciar sesión'}>
             <UserRound size={18} aria-hidden="true" />
-            <span id="estadoCliente">{cliente ? cliente.nombre : 'Crear cuenta'}</span>
+            <span id="estadoCliente">{cliente ? cliente.nombre : 'Iniciar sesión'}</span>
           </button>
           <button className="cart-trigger" onClick={() => setCartOpen(true)} aria-label={`Abrir carrito, ${itemCount} productos`}><ShoppingBag size={19} aria-hidden="true" /><span>Bolsa</span><span className="cart-count">{itemCount}</span></button>
         </div>
@@ -384,16 +378,14 @@ export function Storefront() {
       {cuentaAbierta && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cuenta-title" onClick={(evento) => { if (evento.target === evento.currentTarget) setCuentaAbierta(false) }}>
         <div className="modal-card"><div className="cart-heading"><div><span className="section-kicker">CUENTA G6</span><h2 id="cuenta-title">Tu cuenta</h2></div><button className="icon-button" aria-label="Cerrar ventana de cuenta" onClick={() => setCuentaAbierta(false)}><X size={21} /></button></div>
           {cliente && <p className="cuenta-activa">Sesión activa: <strong>{cliente.nombre}</strong> · {cliente.telefono}</p>}
-          <div className="modal-tabs" role="tablist"><button role="tab" aria-selected={modoCuenta === 'registro'} className={modoCuenta === 'registro' ? 'modal-tab active' : 'modal-tab'} onClick={() => { setModoCuenta('registro'); setCuentaError('') }}>Crear cuenta</button><button role="tab" aria-selected={modoCuenta === 'login'} className={modoCuenta === 'login' ? 'modal-tab active' : 'modal-tab'} onClick={() => { setModoCuenta('login'); setCuentaError('') }}>Iniciar sesión</button></div>
           <form className="modal-form" onSubmit={(evento) => void enviarCuenta(evento)}>
-            {modoCuenta === 'registro' && <label className="form-field"><span>Nombre</span><input id="campoNombreCuenta" value={nombre} onChange={(evento) => setNombre(evento.target.value)} required minLength={3} autoComplete="name" /></label>}
             <label className="form-field"><span>Teléfono</span><input id="campoTelefonoCuenta" value={telefono} onChange={(evento) => setTelefono(evento.target.value)} required inputMode="tel" pattern="[0-9+ ]{7,15}" autoComplete="tel" placeholder="60000001" /></label>
             <label className="form-field"><span>PIN</span><input id="campoPin" value={pin} onChange={(evento) => setPin(evento.target.value)} required type="password" inputMode="numeric" pattern="[0-9]{4,8}" autoComplete="current-password" placeholder="4 a 8 dígitos" /></label>
             {cuentaError && <p className="form-error" role="alert">{cuentaError}</p>}
-            <button id="btnEnviarCuenta" className="checkout-button" disabled={cuentaEnviando}>{cuentaEnviando ? 'Un momento…' : modoCuenta === 'registro' ? 'Crear cuenta' : 'Iniciar sesión'}</button>
+            <button id="btnEnviarCuenta" className="checkout-button" disabled={cuentaEnviando}>{cuentaEnviando ? 'Un momento…' : 'Iniciar sesión'}</button>
           </form>
           {cliente && <button id="btnCerrarSesion" className="text-link cuenta-salir" onClick={cerrarSesion}>Cerrar sesión</button>}
-          <p className="modal-note">Tu PIN se envía al servidor y se guarda con hash. El navegador solo recuerda nombre y teléfono.</p>
+          <p className="modal-note">Las cuentas G6 las crea el administrador. Tu PIN se valida en el servidor; el navegador solo recuerda nombre y teléfono.</p>
         </div>
       </div>}
 

@@ -37,9 +37,9 @@ Agregar 1 o 2 productos al carrito y ver el total.
 
 ## Minuto 1:45–2:45 · Checkout y cobro
 
-Mostrar primero que **«Crear cuenta / Iniciar sesión» está en la cabecera**, sin
-abrir el carrito. Pulsarlo, crear la cuenta con teléfono **60000001** y PIN **1234**
-(o cambiar a la pestaña **Iniciar sesión** si ya existe): el checkout se autocompleta.
+Mostrar primero que **«Iniciar sesión» está en la cabecera**, sin abrir el
+carrito. Pulsarlo y entrar con teléfono **60000001** y PIN **1234**: el checkout
+se autocompleta. Las cuentas nuevas las crea el administrador.
 
 > «Este registro es de **nuestra tienda**, no de PagaYa: la tabla `cliente` guarda
 > el PIN hasheado con PBKDF2 y sal. La respuesta y el navegador nunca lo ven;

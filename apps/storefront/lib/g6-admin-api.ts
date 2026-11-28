@@ -79,24 +79,32 @@ function opciones(method: 'GET' | 'POST', pin?: string): RequestInit {
   }
 }
 
+/** Igual que la capa pública: mismo origen, sin esquema ni host (ngrok seguro). */
+function urlApi(ruta: string): string {
+  if (/^(?:https?:)?\/\//i.test(ruta) || !ruta.startsWith('/api/')) {
+    throw new Error('El CRM G6 debe usar rutas relativas /api/... del mismo origen')
+  }
+  return ruta
+}
+
 export async function obtenerSesionAdmin(): Promise<boolean> {
-  const respuesta = await fetch('/api/admin/sesion', opciones('GET'))
+  const respuesta = await fetch(urlApi('/api/admin/sesion'), opciones('GET'))
   const datos = await leerJson<{ autenticado: boolean }>(respuesta)
   return Boolean(datos.autenticado)
 }
 
 export async function loginAdmin(pin: string): Promise<void> {
-  const respuesta = await fetch('/api/admin/login', opciones('POST', pin))
+  const respuesta = await fetch(urlApi('/api/admin/login'), opciones('POST', pin))
   await leerJson<{ autenticado: boolean }>(respuesta)
 }
 
 export async function logoutAdmin(): Promise<void> {
-  const respuesta = await fetch('/api/admin/logout', opciones('POST'))
+  const respuesta = await fetch(urlApi('/api/admin/logout'), opciones('POST'))
   await leerJson<{ autenticado: boolean }>(respuesta)
 }
 
 export async function obtenerDatosAdmin(): Promise<AdminDatos> {
-  const respuesta = await fetch('/api/admin/datos', opciones('GET'))
+  const respuesta = await fetch(urlApi('/api/admin/datos'), opciones('GET'))
   return leerJson<AdminDatos>(respuesta)
 }
 

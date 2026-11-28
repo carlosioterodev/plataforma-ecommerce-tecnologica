@@ -40,10 +40,10 @@ no se almacena ni se devuelve en claro, y el navegador solo recuerda nombre y te
 El alta de usuarios de la **billetera PagaYa** sigue siendo administrativa
 (`POST /api/admin/usuarios`, cabecera `X-Admin-Key` del docente).
 
-En la web, «Crear cuenta / Iniciar sesión» vive en la **cabecera**, visible sin abrir
-el carrito; el modal ofrece ambas acciones. El checkout solo permite pagar si hay una
-cuenta activa (`g6Cliente` en `localStorage`); si no la hay, muestra un aviso y abre el
-modal.
+En la web, «Iniciar sesión» vive en la **cabecera**, visible sin abrir el
+carrito; las cuentas las crea el administrador y el modal solo valida teléfono y PIN.
+El checkout solo permite pagar si hay una cuenta activa (`g6Cliente` en
+`localStorage`); si no la hay, muestra un aviso y abre el modal.
 
 ### CRM de solo lectura (`/admin/`)
 

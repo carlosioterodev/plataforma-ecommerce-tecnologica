@@ -2,7 +2,6 @@ import time
 from playwright.sync_api import sync_playwright
 
 URL = 'http://localhost:8085/'
-Telefono = '6001' + str(int(time.time()) % 10000).zfill(4)
 errores = []
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
@@ -13,23 +12,15 @@ with sync_playwright() as p:
     page.evaluate('localStorage.clear()')
     page.reload(wait_until='networkidle')
 
-    # Registro de cuenta nueva
+    # Alta pública eliminada: la cabecera solo ofrece inicio de sesión.
+    print('0) cabecera:', page.locator('#estadoCliente').inner_text(),
+          '| pestaña crear cuenta:', page.get_by_role('tab', name='Crear cuenta').count())
     page.locator('#btnRegistrar').click()
-    page.get_by_role('tab', name='Crear cuenta').click()
-    page.locator('#campoNombreCuenta').fill('Carlos Prueba')
-    page.locator('#campoTelefonoCuenta').fill(Telefono)
-    page.locator('#campoPin').fill('5678')
-    page.locator('#btnEnviarCuenta').click()
-    page.wait_for_selector('#estadoCliente:has-text("Carlos Prueba")')
-    print('1) registro:', page.locator('#estadoCliente').inner_text(), '| storage:', page.evaluate("localStorage.getItem('g6Cliente')"))
-
-    # Volver a cuenta de PagaYa para el cobro
-    page.locator('#btnRegistrar').click()
-    page.get_by_role('tab', name='Iniciar sesión').click()
     page.locator('#campoTelefonoCuenta').fill('60000001')
     page.locator('#campoPin').fill('1234')
     page.locator('#btnEnviarCuenta').click()
     page.wait_for_selector('#estadoCliente:has-text("Ana Perez")')
+    print('1) login:', page.locator('#estadoCliente').inner_text(), '| storage:', page.evaluate("localStorage.getItem('g6Cliente')"))
 
     page.locator('.product-card .add-button').first.click()
     page.locator('#btnPagarMonto').click()

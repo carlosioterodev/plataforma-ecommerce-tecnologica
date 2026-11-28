@@ -46,23 +46,29 @@ async function leerJson<T>(respuesta: Response): Promise<T> {
   return datos as T
 }
 
+/**
+ * Toda petición es relativa al mismo origen: el navegador resuelve el host y el
+ * esquema actuales, igual en http://localhost que en https://*.ngrok-free.dev.
+ * Así no hay mixed content ni CORS: Java sirve la web y /api en el mismo puerto.
+ * Una URL absoluta aquí rompería el túnel HTTPS, por eso se rechaza explícitamente.
+ */
+function urlApi(ruta: string): string {
+  if (/^(?:https?:)?\/\//i.test(ruta) || !ruta.startsWith('/api/')) {
+    throw new Error('La API G6 debe usar rutas relativas /api/... del mismo origen')
+  }
+  return ruta
+}
+
 export async function obtenerProductos(): Promise<G6Producto[]> {
-  const respuesta = await fetch('/api/productos', { cache: 'no-store' })
+  const respuesta = await fetch(urlApi('/api/productos'), { cache: 'no-store' })
   const datos = await leerJson<G6Producto[] | { productos?: G6Producto[] }>(respuesta)
   return Array.isArray(datos) ? datos : datos.productos ?? []
 }
 
-export async function registrarCliente(datos: { nombre: string; telefono: string; pin: string }): Promise<ClienteSesion> {
-  const respuesta = await fetch('/api/clientes', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(datos),
-  })
-  return leerJson<ClienteSesion>(respuesta)
-}
+// No hay alta pública de clientes: las cuentas G6 las crea el administrador.
 
 export async function iniciarSesion(datos: { telefono: string; pin: string }): Promise<ClienteSesion> {
-  const respuesta = await fetch('/api/clientes/login', {
+  const respuesta = await fetch(urlApi('/api/clientes/login'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(datos),
@@ -79,7 +85,7 @@ export async function crearPedido(datos: {
   detalle: string
   items: Array<{ id: number; cantidad: number }>
 }): Promise<PedidoCreado> {
-  const respuesta = await fetch('/api/pedidos', {
+  const respuesta = await fetch(urlApi('/api/pedidos'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(datos),
@@ -88,11 +94,11 @@ export async function crearPedido(datos: {
 }
 
 export async function consultarPedido(id: number): Promise<EstadoPedido> {
-  const respuesta = await fetch(`/api/pedidos/${encodeURIComponent(String(id))}`, { cache: 'no-store' })
+  const respuesta = await fetch(urlApi(`/api/pedidos/${encodeURIComponent(String(id))}`), { cache: 'no-store' })
   return leerJson<EstadoPedido>(respuesta)
 }
 
 export async function cancelarPedido(id: number): Promise<void> {
-  const respuesta = await fetch(`/api/pedidos/${encodeURIComponent(String(id))}/cancelar`, { method: 'POST' })
+  const respuesta = await fetch(urlApi(`/api/pedidos/${encodeURIComponent(String(id))}/cancelar`), { method: 'POST' })
   await leerJson<unknown>(respuesta)
 }

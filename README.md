@@ -12,7 +12,7 @@
 
 - [Informe del Taller 11](Informe_Taller11_G6.md) · [Diagrama](capturas/Diagrama_Arquitectura_G6.png)
 - [Contrato de nuestra API y llamadas a PagaYa](CONTRATO-G6.md) · [Backlog del MVP](BACKLOG_G6.md)
-- [Backend y instrucciones de ejecución](g6-backend/README.md) · [Frontend](g6-frontend/README.md)
+- [Backend y instrucciones de ejecución](g6-backend/README.md) · [Frontend actual (Next.js)](g6-frontend-next/README.md) · [Frontend original](g6-frontend/README.md)
 - Configuración: copiar `g6-backend/tienda-g6.properties.example` a
   `g6-backend/tienda-g6.properties` y rellenar la API Key. El archivo real NO se versiona.
 - Regla propia: inventario con stock reservado mientras espera el pago, devuelto si no se

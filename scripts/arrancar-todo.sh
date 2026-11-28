@@ -12,6 +12,7 @@
 #   --ip IP       IP/host de la PagaYa del docente (modo entrega)
 #   --api-key KEY API Key del comercio (modo entrega; si no, se pide oculta)
 #   --no-compile  reutilizar el jar existente
+#   --no-build-frontend  reutilizar g6-frontend-next/out/ existente
 # =====================================================================
 set -euo pipefail
 
@@ -30,6 +31,7 @@ MODE="local"
 IP=""
 API_KEY=""
 SKIP_COMPILE=0
+SKIP_FRONTEND_BUILD=0
 
 say() { printf '\033[1;36m[G6]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[G6]\033[0m %s\n' "$*" >&2; }
@@ -47,6 +49,7 @@ while [ "$#" -gt 0 ]; do
     --ip) [ "$#" -ge 2 ] || die "--ip necesita un valor"; IP="$2"; shift 2 ;;
     --api-key) [ "$#" -ge 2 ] || die "--api-key necesita un valor"; API_KEY="$2"; shift 2 ;;
     --no-compile) SKIP_COMPILE=1; shift ;;
+    --no-build-frontend) SKIP_FRONTEND_BUILD=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "Opción desconocida: $1" ;;
   esac
@@ -162,20 +165,39 @@ prepare_db() {
   say "Inventario listo: $n productos"
 }
 
+ejecutar_pnpm() {
+  # pnpm 12 usa un bin ESM que el corepack del sistema no sabe invocar;
+  # usamos el módulo descargado directamente cuando no hay ejecutable global.
+  if command -v pnpm >/dev/null 2>&1; then
+    pnpm "$@"
+  elif [ -f "$HOME/.cache/node/corepack/pnpm/12.3.4/bin/pnpm.mjs" ]; then
+    node "$HOME/.cache/node/corepack/pnpm/12.3.4/bin/pnpm.mjs" "$@"
+  else
+    die "No hay pnpm disponible. Instala pnpm 12.3.4 con: corepack prepare pnpm@12.3.4 --activate"
+  fi
+}
+
 sincronizar_frontend() {
-  # g6-frontend/ es la fuente; g6-backend/web/ es la copia que sirve el jar.
-  # Copiar en cada arranque evita que se sirva un index.html/JS antiguo.
-  local origen="$KIT/g6-frontend" destino="$BACKEND/web"
-  [ -d "$origen" ] || return 0
-  say "Sincronizando frontend en $destino..."
-  mkdir -p "$destino"
-  cp "$origen/index.html" "$destino/index.html"
-  for d in css js img; do
-    if [ -d "$origen/$d" ]; then
-      mkdir -p "$destino/$d"
-      cp -R "$origen/$d/." "$destino/$d/"
+  # La fuente es el repo Next.js (g6-frontend-next). Se genera un export
+  # estático y el backend Java sirve out/ desde g6-backend/web/ en :8085.
+  local proyecto="$KIT/g6-frontend-next" origen="$KIT/g6-frontend-next/out" destino="$BACKEND/web"
+  [ -d "$proyecto" ] || die "Falta $proyecto (clonar https://github.com/carlosioterodev/plataforma-ecommerce-tecnologica)"
+  if [ "$SKIP_FRONTEND_BUILD" -eq 0 ]; then
+    if [ ! -d "$proyecto/node_modules" ]; then
+      say "Instalando dependencias del frontend Next.js..."
+      (cd "$proyecto" && ejecutar_pnpm install --frozen-lockfile)
     fi
-  done
+    say "Generando export estático del frontend (pnpm build)..."
+    (cd "$proyecto" && ejecutar_pnpm build)
+  else
+    warn "Build del frontend omitido (--no-build-frontend)"
+  fi
+  [ -f "$origen/index.html" ] || die "No existe $origen/index.html; ejecuta el build del frontend"
+  say "Sincronizando frontend estático en $destino..."
+  mkdir -p "$destino"
+  find "$destino" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+  cp -R "$origen"/. "$destino"/
+  say "Frontend listo: $(find "$destino" -type f | wc -l) archivos servidos por el backend"
 }
 
 compile_backend() {
@@ -285,8 +307,13 @@ do_reset() {
   docker exec pagaya-db psql -U pagaya -d tienda_g6 -c \
     'TRUNCATE pedido RESTART IDENTITY CASCADE; TRUNCATE producto RESTART IDENTITY CASCADE; TRUNCATE cliente;' >/dev/null
   docker exec -i pagaya-db psql -U pagaya -d tienda_g6 -f - < "$BACKEND/sql/02-inventario.sql" >/dev/null
+  # El TRUNCATE también limpió clientes: recreamos la cuenta de prueba por la API
+  # (así el PIN vuelve a guardarse con hash PBKDF2 y el login sigue funcionando).
+  curl -fsS -X POST "http://localhost:${PUERTO:-8085}/api/clientes" \
+    -H 'Content-Type: application/json' \
+    -d '{"telefono":"60000001","nombre":"Ana Perez","pin":"1234"}' >/dev/null
   docker exec pagaya-db psql -U pagaya -d tienda_g6 -c \
-    'SELECT count(*) AS pedidos FROM pedido; SELECT count(*) AS productos, sum(reservado) AS reservado FROM producto;'
+    'SELECT count(*) AS pedidos FROM pedido; SELECT count(*) AS productos, sum(reservado) AS reservado FROM producto; SELECT count(*) AS clientes FROM cliente;'
   say "Listo: Ana 60000001 con B/. 600.00 · 18 productos · reservado 0"
 }
 

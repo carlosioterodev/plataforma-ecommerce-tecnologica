@@ -21,8 +21,15 @@ cd "$KIT"
 ./scripts/arrancar-todo.sh
 
 Ese script hace TODO: levanta PostgreSQL + PagaYa con Docker, crea la base,
-carga el inventario (18 productos), sincroniza g6-frontend/ a g6-backend/web/,
-compila el jar, reinicia el backend y deja el puerto 8085 respondiendo.
+carga el inventario (18 productos), compila el frontend Next.js de
+g6-frontend-next/ (`pnpm build` -> out/), copia ese export estático a
+g6-backend/web/, compila el jar, reinicia el backend y deja el puerto 8085
+respondiendo. No hace falta correr Node en producción: Java sirve el export.
+
+El frontend nuevo viene de:
+  https://github.com/carlosioterodev/plataforma-ecommerce-tecnologica
+Si solo quieres reciclar el out/ anterior sin reconstruir:
+  ./scripts/arrancar-todo.sh --no-build-frontend
 
 --------------------------------------------------------------------------------
 2) ARRANQUE MANUAL PASO A PASO (sin el script)
@@ -40,13 +47,18 @@ docker exec -i pagaya-db psql -U pagaya -d pagaya -f - < g6-backend/sql/00-crear
 docker exec -i pagaya-db psql -U pagaya -d tienda_g6 -f - < g6-backend/sql/01-esquema.sql
 docker exec -i pagaya-db psql -U pagaya -d tienda_g6 -f - < g6-backend/sql/02-inventario.sql
 
---- 2.3 Sincronizar el frontend que sirve el backend ---
-g6-frontend/ es la fuente; g6-backend/web/ es la copia que se sirve en :8085.
-cp g6-frontend/index.html g6-backend/web/index.html
-cp -R g6-frontend/css/. g6-backend/web/css/
-cp -R g6-frontend/js/.  g6-backend/web/js/
-cp -R g6-frontend/img/. g6-backend/web/img/
+--- 2.3 Generar y sincronizar el frontend que sirve el backend ---
+g6-frontend-next/ es la fuente (Next.js 16 + React 19 + Tailwind 4);
+su export estático se copia a g6-backend/web/, que es lo que sirve :8085.
+cd "$KIT/g6-frontend-next"
+node ~/.cache/node/corepack/pnpm/12.3.4/bin/pnpm.mjs install --frozen-lockfile
+node ~/.cache/node/corepack/pnpm/12.3.4/bin/pnpm.mjs build
+cd "$KIT"
+find g6-backend/web -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+cp -R g6-frontend-next/out/. g6-backend/web/
 python3 scripts/preparar-entrega.py --local
+Si tu sistema tiene un ejecutable pnpm global, puedes usar `pnpm install` y
+`pnpm build` en lugar de la ruta larga de corepack.
 
 --- 2.4 Configurar properties (modo local :8085 -> PagaYa :8090) ---
 Si existe la copia de seguridad del script, recupérala:
@@ -82,7 +94,8 @@ curl -fsS http://localhost:8085/api/productos | head -c 300
 Ver estado general (contenedores, endpoints y PID del backend):
 ./scripts/arrancar-todo.sh status
 
-Limpiar datos de prueba (0 pedidos, 18 productos, reservado 0; Ana B/. 600):
+Limpiar datos de prueba (0 pedidos, 18 productos, reservado 0; Ana B/. 600;
+la cuenta de la tienda se recrea con PIN 1234):
 ./scripts/arrancar-todo.sh reset
 
 Apagar backend y contenedores (los datos se conservan):
@@ -140,8 +153,12 @@ porque la URL gratuita de ngrok cambia. Si aparece ERR_NGROK_6024, pulsa
 7) VERIFICACION RAPIDA CON PLAYWRIGHT (opcional)
 --------------------------------------------------------------------------------
 
-python ~/.cache/g6-run/verificar_cuenta_cabecera.py
+python scripts/verificacion/verificar_g6_next.py            # catálogo y cuenta
+python scripts/verificacion/verificar_g6_next_flujo.py      # bloqueo, login, pago real
+python scripts/verificacion/verificar_g6_next_extra.py      # registro, reserva, cancelación
+python scripts/verificacion/verificar_g6_next_movil.py      # vista móvil sin desbordes
 
-Comprueba: botón visible en la cabecera, pago bloqueado sin cuenta, registro,
-login y pago real con PagaYa, sin errores de consola.
+Comprueban: 18 productos, botón visible en la cabecera, pago bloqueado sin
+cuenta, registro/login, reserva de stock, pago real y cancelación con PagaYa,
+sin errores de consola. Antes del flujo real: ./scripts/arrancar-todo.sh reset
 ================================================================================

@@ -332,6 +332,7 @@ export function Storefront() {
         <a className="brand" href="#inicio" aria-label="G6 TechStore, inicio"><span className="brand-mark">G6</span><span>G6 <span className="brand-dot">TechStore</span></span></a>
         <nav className="main-nav" aria-label="Navegación principal"><a href="#productos">Productos</a><a href="#seleccion">Selección</a><a href="#nosotros">Nosotros</a></nav>
         <div className="header-actions">
+          <a className="admin-link" href="/admin/" aria-label="Panel de administración G6 (solo lectura)">Admin</a>
           <label className="search-box"><Search size={16} aria-hidden="true" /><span className="sr-only">Buscar productos</span><input value={search} onChange={(evento) => setSearch(evento.target.value)} placeholder="Buscar tecnología" /></label>
           <button id="btnRegistrar" className="account-trigger" onClick={() => abrirCuenta(cliente ? 'login' : 'registro')} aria-label={cliente ? `Cuenta de ${cliente.nombre}` : 'Crear cuenta o iniciar sesión'}>
             <UserRound size={18} aria-hidden="true" />

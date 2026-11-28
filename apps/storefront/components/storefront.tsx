@@ -2,7 +2,9 @@
 
 import Image from 'next/image'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, Headphones, Search, ShieldCheck, ShoppingBag, Truck, UserRound, X } from 'lucide-react'
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, Headphones, Search, ShieldCheck, ShoppingBag, Snowflake, Truck, UserRound, X } from 'lucide-react'
+import { Nieve } from './nieve'
+import { cn } from '@/lib/utils'
 import {
   cancelarPedido,
   consultarPedido,
@@ -79,6 +81,11 @@ export function Storefront() {
   const [cartOpen, setCartOpen] = useState(false)
   const cartDialogRef = useRef<HTMLDialogElement>(null)
 
+  const [addedProductIds, setAddedProductIds] = useState<number[]>([])
+  const addedTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map())
+  const [badgePop, setBadgePop] = useState(false)
+  const badgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   const [cliente, setCliente] = useState<ClienteSesion | null>(null)
   const [cuentaAbierta, setCuentaAbierta] = useState(false)
   const [telefono, setTelefono] = useState('')
@@ -86,6 +93,20 @@ export function Storefront() {
   const [cuentaError, setCuentaError] = useState('')
   const [cuentaEnviando, setCuentaEnviando] = useState(false)
   const [aviso, setAviso] = useState('')
+
+  // La preferencia se lee tras montar para que el HTML exportado y el cliente
+  // coincidan; si el sistema pide menos movimiento, la nieve empieza apagada.
+  const [nieveActiva, setNieveActiva] = useState(false)
+  const [nieveLista, setNieveLista] = useState(false)
+  useEffect(() => {
+    const guardada = window.localStorage.getItem('g6_nieve')
+    const sinMovimiento = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    setNieveActiva(guardada === null ? !sinMovimiento : guardada === '1')
+    setNieveLista(true)
+  }, [])
+  useEffect(() => {
+    if (nieveLista) window.localStorage.setItem('g6_nieve', nieveActiva ? '1' : '0')
+  }, [nieveActiva, nieveLista])
 
   const [nota, setNota] = useState('')
   const [checkoutError, setCheckoutError] = useState('')
@@ -179,6 +200,20 @@ export function Storefront() {
       : [...cart, { product: producto, quantity: 1 }])
     setCartOpen(true)
     setCheckoutError('')
+
+    // Microinteracción: estado "Added" del botón (1.5s) y pop del contador de carrito.
+    const existingTimer = addedTimersRef.current.get(producto.id)
+    if (existingTimer) clearTimeout(existingTimer)
+    setAddedProductIds((prev) => (prev.includes(producto.id) ? prev : [...prev, producto.id]))
+    const timer = setTimeout(() => {
+      setAddedProductIds((curr) => curr.filter((id) => id !== producto.id))
+      addedTimersRef.current.delete(producto.id)
+    }, 1500)
+    addedTimersRef.current.set(producto.id, timer)
+
+    if (badgeTimerRef.current) clearTimeout(badgeTimerRef.current)
+    setBadgePop(true)
+    badgeTimerRef.current = setTimeout(() => setBadgePop(false), 200)
   }
 
   function updateQuantity(id: number, quantity: number) {
@@ -319,9 +354,10 @@ export function Storefront() {
 
   return (
     <main>
+      {nieveActiva && <Nieve />}
       {aviso && <div className="aviso" role="status"><span>{aviso}</span><button aria-label="Cerrar aviso" onClick={() => setAviso('')}><X size={15} /></button></div>}
 
-      <div className="announcement"><span>Compra segura en Panamá · paga con PagaYa</span><span className="announcement-note">G6 TechStore <ArrowUpRight size={13} aria-hidden="true" /></span></div>
+      <div className="announcement"><span>🎄 Felices Fiestas · Regala tecnología esta Navidad — Envíos a todo Panamá</span><span className="announcement-note">G6 TechStore <ArrowUpRight size={13} aria-hidden="true" /></span></div>
       <header className="site-header">
         <a className="brand" href="#inicio" aria-label="G6 TechStore, inicio"><span className="brand-mark">G6</span><span>G6 <span className="brand-dot">TechStore</span></span></a>
         <nav className="main-nav" aria-label="Navegación principal"><a href="#productos">Productos</a><a href="#seleccion">Selección</a><a href="#nosotros">Nosotros</a></nav>
@@ -332,13 +368,13 @@ export function Storefront() {
             <UserRound size={18} aria-hidden="true" />
             <span id="estadoCliente">{cliente ? cliente.nombre : 'Iniciar sesión'}</span>
           </button>
-          <button className="cart-trigger" onClick={() => setCartOpen(true)} aria-label={`Abrir carrito, ${itemCount} productos`}><ShoppingBag size={19} aria-hidden="true" /><span>Bolsa</span><span className="cart-count">{itemCount}</span></button>
+          <button className="cart-trigger" onClick={() => setCartOpen(true)} aria-label={`Abrir carrito, ${itemCount} productos`}><ShoppingBag size={19} aria-hidden="true" /><span>Bolsa</span><span className={cn('cart-count', badgePop && 'cart-count--pop')}>{itemCount}</span></button>
         </div>
       </header>
 
       <section className="hero" id="inicio" aria-labelledby="hero-title">
         <div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line" /> Tecnología bien elegida <span className="eyebrow-line" /></div><h1 id="hero-title">Lo que viene,<br /><span>ya está aquí.</span></h1><p>Tecnología útil, diseño inteligente y productos seleccionados para hacer más simple cada día. Con stock real y pago seguro.</p><a className="button-primary" href="#productos">Descubrir selección <ArrowDownRight size={17} aria-hidden="true" /></a><div className="hero-index"><span>01 / 03</span><div className="hero-index-line"><i /></div><span>G6 TECHSTORE · PANAMÁ</span></div></div>
-        <div className="hero-visual"><Image className="hero-image" src="/tech-hero.png" alt="Laptop y audífonos sobre una base de estudio" fill priority sizes="(max-width: 760px) 100vw, 58vw" /><div className="hero-sticker"><span>selección<br />G6</span><ArrowUpRight size={16} aria-hidden="true" /></div><div className="hero-caption"><span>TECNOLOGÍA CON INTENCIÓN</span><span>PA · 2026</span></div></div>
+        <div className="hero-visual"><Image className="hero-image" src="/tech-hero.png" alt="Laptop y audífonos sobre una base de estudio" fill priority sizes="(max-width: 760px) 100vw, 58vw" /><div className="hero-sticker"><span>felices<br />fiestas</span><ArrowUpRight size={16} aria-hidden="true" /></div><div className="hero-caption"><span>TECNOLOGÍA CON INTENCIÓN</span><span>PA · 2026</span></div></div>
         <div className="hero-side-note"><span>01</span><span>Diseñado para<br />tu día a día</span></div>
       </section>
 
@@ -357,7 +393,18 @@ export function Storefront() {
               </div>
               <div className="product-meta"><div><h3>{producto.nombre}</h3><p>{producto.marca} · ★ {Number(producto.rating).toFixed(1)}</p></div><strong>{formatPrice(producto.precio)}</strong></div>
               <div className="stock-line">{producto.stock > 0 ? <span className={producto.stockBajo ? 'stock-bajo' : ''}>{producto.stock} disponibles{producto.reservado > 0 ? ` · ${producto.reservado} reservados` : ''}</span> : <span className="stock-bajo">Agotado</span>}</div>
-              <button className="add-button" onClick={() => addToCart(producto)} disabled={producto.stock <= 0}>{producto.stock > 0 ? 'Agregar a la bolsa' : 'Sin stock'} <span>+</span></button>
+              <button className={cn('add-button', addedProductIds.includes(producto.id) && 'add-button--added')} onClick={() => addToCart(producto)} disabled={producto.stock <= 0}>
+                {addedProductIds.includes(producto.id) ? (
+                  <>
+                    <Check size={14} />
+                    ✓ Added
+                  </>
+                ) : (
+                  <>
+                    Add <span>+</span>
+                  </>
+                )}
+              </button>
             </article>
           ))}</div>
           : <div className="catalog-empty"><div className="empty-mark">G6</div><span className="section-kicker">{search ? 'NINGÚN RESULTADO' : 'ESTAMOS PREPARANDO ALGO BUENO'}</span><h3>{search ? 'No encontramos eso.' : 'Muy pronto, novedades.'}</h3><p>{search ? 'Prueba con otra búsqueda o revisa todas las categorías.' : 'La selección de productos se sincroniza directamente con nuestro inventario.'}</p>{search && <button className="text-link" onClick={() => { setSearch(''); setActiveCategory('Todo') }}>Ver todos los productos <ArrowRight size={15} aria-hidden="true" /></button>}</div>}
@@ -365,7 +412,7 @@ export function Storefront() {
 
       <section className="editorial" id="seleccion"><div className="editorial-index">02 <span>/</span> MANIFIESTO</div><div className="editorial-content"><span className="section-kicker">MENOS, PERO MEJOR</span><h2>La tecnología<br />debería sentirse<br /><em>así de simple.</em></h2><a className="text-link" href="#nosotros">Conoce nuestro punto de vista <ArrowUpRight size={16} aria-hidden="true" /></a></div><div className="editorial-orbit"><span>BUEN DISEÑO</span><span>IDEAS ÚTILES</span><span>FUTURO CERCANO</span><div className="orbit-core">G6</div></div></section>
 
-      <footer className="site-footer" id="nosotros"><a className="brand footer-brand" href="#inicio"><span className="brand-mark">G6</span><span>G6 <span className="brand-dot">TechStore</span></span></a><p>Un futuro un poco más fácil,<br />un dispositivo a la vez.</p><span className="footer-copy">© 2026 G6 TECHSTORE · PANAMÁ</span></footer>
+      <footer className="site-footer" id="nosotros"><a className="brand footer-brand" href="#inicio"><span className="brand-mark">G6</span><span>G6 <span className="brand-dot">TechStore</span></span></a><p>Un futuro un poco más fácil,<br />un dispositivo a la vez.</p><div className="footer-end"><button id="btnNieve" className="nieve-toggle" aria-pressed={nieveActiva} onClick={() => setNieveActiva((activa) => !activa)}><Snowflake size={13} aria-hidden="true" /><span>{nieveActiva ? 'Ocultar nieve' : 'Ver nieve'}</span></button><span className="footer-copy">© 2026 G6 TECHSTORE · PANAMÁ</span></div></footer>
 
       {cartOpen && <dialog ref={cartDialogRef} className="cart-panel" aria-labelledby="cart-title" onClose={() => setCartOpen(false)} onClick={(evento) => { if (evento.target === evento.currentTarget) evento.currentTarget.close() }}>
         <div className="cart-heading"><div><span className="section-kicker">TU SELECCIÓN</span><h2 id="cart-title">La bolsa <span>({itemCount})</span></h2></div><button className="icon-button" aria-label="Cerrar carrito" onClick={() => cartDialogRef.current?.close()}><X size={21} /></button></div>

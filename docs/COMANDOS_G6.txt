@@ -13,12 +13,13 @@ comillas):
 
 KIT="/home/carlosoterodev/Documentos/MATERIA_PROGV/PROYECTO/ProgV_S11_Kit_PagaYa Enrique/ProgV_S11_Kit_PagaYa"
 cd "$KIT"
+[ -f .env ] || cp .env.example .env      # primera vez; ajusta valores locales
 
 --------------------------------------------------------------------------------
 1) ARRANQUE RAPIDO (recomendado)
 --------------------------------------------------------------------------------
 
-./tools/scripts/arrancar-todo.sh
+./scripts/arrancar-todo.sh
 
 Ese script hace TODO: levanta PostgreSQL + PagaYa con Docker, crea la base,
 carga el inventario (18 productos), compila el frontend Next.js de
@@ -29,16 +30,15 @@ respondiendo. No hace falta correr Node en producción: Java sirve el export.
 El frontend nuevo viene de:
   https://github.com/carlosioterodev/plataforma-ecommerce-tecnologica
 Si solo quieres reciclar el out/ anterior sin reconstruir:
-  ./tools/scripts/arrancar-todo.sh --no-build-frontend
+  ./scripts/arrancar-todo.sh --no-build-frontend
 
 --------------------------------------------------------------------------------
 2) ARRANQUE MANUAL PASO A PASO (sin el script)
 --------------------------------------------------------------------------------
 
 --- 2.1 Levantar Docker (PostgreSQL + PagaYa) ---
-PROY="$(cd "$KIT/../.." && pwd)"
-cd "$PROY/pagaya-docker"
-docker compose up -d
+cd "$KIT/infra"
+docker compose --env-file ../.env up -d
 docker exec pagaya-db pg_isready -U pagaya -d pagaya
 cd "$KIT"
 
@@ -56,7 +56,7 @@ node ~/.cache/node/corepack/pnpm/12.3.4/bin/pnpm.mjs build
 cd "$KIT"
 find apps/backend/web -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 cp -R apps/storefront/out/. apps/backend/web/
-python3 tools/scripts/preparar-entrega.py --local
+python3 scripts/preparar-entrega.py --local
 Si tu sistema tiene un ejecutable pnpm global, puedes usar `pnpm install` y
 `pnpm build` en lugar de la ruta larga de corepack.
 
@@ -95,14 +95,14 @@ curl -fsS http://localhost:8085/api/productos | head -c 300
 --------------------------------------------------------------------------------
 
 Ver estado general (contenedores, endpoints y PID del backend):
-./tools/scripts/arrancar-todo.sh status
+./scripts/arrancar-todo.sh status
 
 Limpiar datos de prueba (0 pedidos, 18 productos, reservado 0; Ana B/. 600;
 la cuenta de la tienda se recrea con PIN 1234):
-./tools/scripts/arrancar-todo.sh reset
+./scripts/arrancar-todo.sh reset
 
 Apagar backend y contenedores (los datos se conservan):
-./tools/scripts/arrancar-todo.sh stop
+./scripts/arrancar-todo.sh stop
 
 Ver logs:
 tail -f ~/.cache/g6-run/g6-backend.log
@@ -159,7 +159,7 @@ GET /api/pedidos/{id} (polling), GET /api/productos, GET /api/salud.
 5) MODO ENTREGA (PagaYa del docente, puerto 8081)
 --------------------------------------------------------------------------------
 
-./tools/scripts/arrancar-todo.sh --entrega --ip IP_DEL_DOCENTE
+./scripts/arrancar-todo.sh --entrega --ip IP_DEL_DOCENTE
 El script pregunta la API Key de forma oculta y NO la imprime.
 No hace falta reconstruir Docker: solo corre PagaYa + PostgreSQL.
 
@@ -167,12 +167,12 @@ No hace falta reconstruir Docker: solo corre PagaYa + PostgreSQL.
 6) ACCESO DESDE EL MOVIL (opcional)
 --------------------------------------------------------------------------------
 
-./tools/scripts/arrancar-movil.sh            # ngrok + QR (URL pública HTTPS)
-./tools/scripts/arrancar-movil.sh --lan      # IP del Wi-Fi + QR (sin túnel)
-./tools/scripts/arrancar-movil.sh status     # ver URL del túnel
-./tools/scripts/arrancar-movil.sh stop       # detener ngrok
+./scripts/arrancar-movil.sh            # ngrok + QR (URL pública HTTPS)
+./scripts/arrancar-movil.sh --lan      # IP del Wi-Fi + QR (sin túnel)
+./scripts/arrancar-movil.sh status     # ver URL del túnel
+./scripts/arrancar-movil.sh stop       # detener ngrok
 
-El QR se guarda en assets/capturas/QR_Tienda_G6.png y se regenera en cada arranque
+El QR se guarda en docs/screenshots/QR_Tienda_G6.png y se regenera en cada arranque
 porque la URL gratuita de ngrok cambia. Si aparece ERR_NGROK_6024, pulsa
 «Visit Site» una vez en el navegador del móvil.
 
@@ -180,14 +180,14 @@ porque la URL gratuita de ngrok cambia. Si aparece ERR_NGROK_6024, pulsa
 7) VERIFICACION RAPIDA CON PLAYWRIGHT (opcional)
 --------------------------------------------------------------------------------
 
-python tools/scripts/verificacion/verificar_g6_next.py            # catálogo y cuenta
-python tools/scripts/verificacion/verificar_g6_next_flujo.py      # bloqueo, login, pago real
-python tools/scripts/verificacion/verificar_g6_next_extra.py      # registro, reserva, cancelación
-python tools/scripts/verificacion/verificar_g6_next_movil.py      # vista móvil sin desbordes
-python tools/scripts/verificacion/verificar_admin.py              # CRM: login PIN, KPIs, tablas, logout
-python tools/scripts/verificacion/verificar_ngrok.py              # túnel + aviso Visit Site
+python scripts/verificacion/verificar_g6_next.py            # catálogo y cuenta
+python scripts/verificacion/verificar_g6_next_flujo.py      # bloqueo, login, pago real
+python scripts/verificacion/verificar_g6_next_extra.py      # registro, reserva, cancelación
+python scripts/verificacion/verificar_g6_next_movil.py      # vista móvil sin desbordes
+python scripts/verificacion/verificar_admin.py              # CRM: login PIN, KPIs, tablas, logout
+python scripts/verificacion/verificar_ngrok.py              # túnel + aviso Visit Site
 
 Comprueban: 18 productos, botón visible en la cabecera, pago bloqueado sin
 cuenta, registro/login, reserva de stock, pago real y cancelación con PagaYa,
-sin errores de consola. Antes del flujo real: ./tools/scripts/arrancar-todo.sh reset
+sin errores de consola. Antes del flujo real: ./scripts/arrancar-todo.sh reset
 ================================================================================

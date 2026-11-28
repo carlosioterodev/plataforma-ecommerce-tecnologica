@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PagaYa · Billetera</title>
+<style>
+  /* App Billetera PagaYa (simulada). La sirve la propia API, así que llama a /api/billetera/... en el mismo origen. */
+  :root { --marca:#0E7C66; --marca-osc:#0A5A4A; --acento:#F4B63F; --fondo:#EEF3F1; --tarjeta:#fff;
+          --tinta:#15241F; --suave:#5A6B65; --borde:#D7E2DE; --error:#B42318; --ok:#1E7A4C; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 "Segoe UI", Arial, sans-serif; background:var(--fondo); color:var(--tinta); }
+  .telefono-marco { max-width:430px; margin:0 auto; min-height:100vh; background:var(--fondo); display:flex; flex-direction:column; }
+  header { background:var(--marca); color:#fff; padding:18px 20px 22px; }
+  .marca { display:flex; align-items:center; gap:10px; font-weight:700; font-size:22px; letter-spacing:.3px; }
+  .logo { width:34px; height:34px; border-radius:10px; background:var(--acento); color:var(--marca-osc); display:grid; place-items:center; font-weight:800; }
+  .aviso-sim { margin:6px 0 0; font-size:12px; opacity:.85; }
+  main { padding:16px; display:flex; flex-direction:column; gap:14px; flex:1; }
+  .tarjeta { background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:16px; }
+  h2 { margin:0 0 8px; font-size:16px; color:var(--suave); font-weight:600; }
+  label { display:block; font-size:14px; color:var(--suave); margin:12px 0 4px; }
+  input { width:100%; padding:12px; font:inherit; border:1px solid var(--borde); border-radius:10px; background:#fff; color:var(--tinta); }
+  button { font:inherit; border-radius:10px; padding:12px 16px; border:1px solid var(--marca); background:var(--marca); color:#fff; cursor:pointer; }
+  button.secundario { background:#fff; color:var(--marca); }
+  button.rechazo { background:#fff; color:var(--error); border-color:var(--error); }
+  button:disabled { opacity:.5; cursor:default; }
+  .ancho { width:100%; margin-top:16px; }
+  .saldo { background:var(--marca-osc); color:#fff; border:none; }
+  .saldo h2 { color:#BFE3D9; }
+  .saldo .monto { font-size:38px; font-weight:700; margin:2px 0; }
+  .saldo .quien { font-size:14px; color:#BFE3D9; }
+  .cobro { border-left:5px solid var(--acento); }
+  .cobro .fila { display:flex; justify-content:space-between; gap:12px; align-items:baseline; }
+  .cobro .comercio { font-weight:600; }
+  .cobro .importe { font-size:22px; font-weight:700; white-space:nowrap; }
+  .cobro .detalle { color:var(--suave); font-size:14px; margin:4px 0 12px; }
+  .cobro .botones { display:flex; gap:10px; }
+  .cobro .botones button { flex:1; }
+  .mov { display:flex; justify-content:space-between; padding:10px 0; border-bottom:1px solid var(--borde); font-size:15px; }
+  .mov:last-child { border-bottom:none; }
+  .mov .sub { color:var(--suave); font-size:13px; }
+  .positivo { color:var(--ok); font-weight:600; } .negativo { color:var(--tinta); font-weight:600; }
+  .mensaje { padding:12px; border-radius:10px; display:none; font-size:15px; }
+  .mensaje.ok { display:block; background:#E3F4EC; color:#14532D; }
+  .mensaje.error { display:block; background:#FDECEA; color:#8A1C12; }
+  .vacio { color:var(--suave); font-style:italic; font-size:15px; }
+  .pie { display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--suave); padding:0 4px 16px; }
+  .pie button { padding:6px 12px; font-size:13px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="telefono-marco">
+  <header>
+    <div class="marca"><span class="logo" aria-hidden="true">P</span> PagaYa</div>
+    <p class="aviso-sim">Billetera simulada para Programación V · el dinero es ficticio</p>
+  </header>
+
+  <main>
+    <!-- Pantalla 1: ingreso -->
+    <section id="pantallaIngreso" class="tarjeta">
+      <h2>Ingresar a mi billetera</h2>
+      <form id="formIngreso">
+        <label for="telefono">Número de celular</label>
+        <input id="telefono" inputmode="numeric" maxlength="9" placeholder="6000-0001" autocomplete="off" required>
+        <label for="pin">PIN de 4 dígitos</label>
+        <input id="pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off" required>
+        <button class="ancho" type="submit">Entrar</button>
+      </form>
+      <div class="mensaje" id="mensajeIngreso" role="status" style="margin-top:12px"></div>
+    </section>
+
+    <!-- Pantalla 2: billetera -->
+    <div id="pantallaBilletera" hidden>
+      <section class="tarjeta saldo">
+        <h2>Saldo disponible</h2>
+        <p class="monto" id="saldo">B/. 0.00</p>
+        <p class="quien" id="quien"></p>
+      </section>
+
+      <div class="mensaje" id="mensaje" role="status"></div>
+
+      <section>
+        <h2 style="margin:6px 4px 8px">Cobros por aprobar</h2>
+        <div id="pendientes" style="display:flex;flex-direction:column;gap:12px"></div>
+      </section>
+
+      <section class="tarjeta">
+        <h2>Movimientos recientes</h2>
+        <div id="movimientos"></div>
+      </section>
+
+      <div class="pie">
+        <span id="actualizado">—</span>
+        <button type="button" class="secundario" id="salir">Salir</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+/* ---------------- Capa de acceso a la API ---------------- */
+// Las credenciales viven solo en memoria mientras la página está abierta (no se guardan en el navegador).
+let sesion = null;
+
+async function llamar(ruta) {
+  let r;
+  try {
+    r = await fetch(ruta, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sesion) });
+  } catch (e) {
+    throw { status: 0, mensaje: "Sin conexión con PagaYa. Revise la red e intente de nuevo." };
+  }
+  const datos = await r.json();
+  if (!r.ok) throw { status: r.status, mensaje: datos.mensaje, detalles: datos.detalles || [] };
+  return datos;
+}
+const api = {
+  consultar: () => llamar("/api/billetera/consulta"),
+  aprobar:   id => llamar("/api/billetera/cobros/" + id + "/aprobar"),
+  rechazar:  id => llamar("/api/billetera/cobros/" + id + "/rechazar")
+};
+
+/* ---------------- Capa de presentación ---------------- */
+const $ = id => document.getElementById(id);
+const dinero = n => "B/. " + Number(n).toFixed(2);
+const hora = iso => iso.slice(11, 16);
+const fecha = iso => iso.slice(8, 10) + "/" + iso.slice(5, 7) + " " + iso.slice(11, 16);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let refresco = null;
+
+function mensaje(id, tipo, texto) { const el = $(id); el.className = "mensaje " + tipo; el.textContent = texto; }
+function ocultar(id) { $(id).className = "mensaje"; }
+
+function pintar(d) {
+  $("saldo").textContent = dinero(d.usuario.saldo);
+  $("quien").textContent = d.usuario.nombre + " · " + d.usuario.telefono.slice(0, 4) + "-" + d.usuario.telefono.slice(4);
+  $("pendientes").innerHTML = d.pendientes.length ? d.pendientes.map(c =>
+    "<div class='tarjeta cobro'>" +
+      "<div class='fila'><span class='comercio'>" + esc(c.comercio) + "</span><span class='importe'>" + dinero(c.monto) + "</span></div>" +
+      "<div class='detalle'>" + esc(c.descripcion) + " · Ref. " + esc(c.referencia) + " · vence " + hora(c.venceEn) + "</div>" +
+      "<div class='botones'><button type='button' class='rechazo' data-rechazar='" + c.id + "'>Rechazar</button>" +
+      "<button type='button' data-aprobar='" + c.id + "' data-monto='" + c.monto + "' data-comercio='" + esc(c.comercio) + "'>Pagar</button></div>" +
+    "</div>").join("") : "<p class='vacio tarjeta'>No tiene cobros pendientes. Cuando un comercio le cobre, aparecerá aquí.</p>";
+  $("movimientos").innerHTML = d.movimientos.length ? d.movimientos.map(m =>
+    "<div class='mov'><div>" + (m.tipo === "RECARGA" ? "Recarga" : m.tipo === "PAGO" ? "Pago a " + esc(m.comercio) : "Reembolso de " + esc(m.comercio)) +
+    "<div class='sub'>" + fecha(m.fecha) + (m.cobroId ? " · cobro " + m.cobroId : "") + "</div></div>" +
+    "<div class='" + (m.monto < 0 ? "negativo" : "positivo") + "'>" + (m.monto < 0 ? "− " : "+ ") + dinero(Math.abs(m.monto)) + "</div></div>").join("")
+    : "<p class='vacio'>Sin movimientos.</p>";
+  $("actualizado").textContent = "Actualizado " + new Date().toLocaleTimeString("es-PA", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+async function refrescar() {
+  try { pintar(await api.consultar()); }
+  catch (e) {
+    if (e.status === 401 || e.status === 423) { salir(); mensaje("mensajeIngreso", "error", e.mensaje); }
+    else mensaje("mensaje", "error", e.mensaje);
+  }
+}
+
+$("formIngreso").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  sesion = { telefono: $("telefono").value.replace(/\D/g, ""), pin: $("pin").value };
+  try {
+    pintar(await api.consultar());
+    ocultar("mensajeIngreso");
+    $("pin").value = "";
+    $("pantallaIngreso").hidden = true;
+    $("pantallaBilletera").hidden = false;
+    refresco = setInterval(refrescar, 4000); // revisa cada 4 s si llegó un cobro nuevo
+  } catch (e) {
+    sesion = null;
+    mensaje("mensajeIngreso", "error", e.mensaje + (e.detalles && e.detalles.length ? " (" + e.detalles.join("; ") + ")" : ""));
+  }
+});
+
+$("pendientes").addEventListener("click", async ev => {
+  const b = ev.target;
+  const idPagar = b.getAttribute("data-aprobar"), idRechazar = b.getAttribute("data-rechazar");
+  if (!idPagar && !idRechazar) return;
+  try {
+    if (idPagar) {
+      if (!confirm("¿Pagar " + dinero(b.getAttribute("data-monto")) + " a " + b.getAttribute("data-comercio") + "?")) return;
+      b.disabled = true;
+      const c = await api.aprobar(idPagar);
+      mensaje("mensaje", "ok", "Pago realizado: " + dinero(c.monto) + " a " + c.comercio + ".");
+    } else {
+      b.disabled = true;
+      await api.rechazar(idRechazar);
+      mensaje("mensaje", "ok", "Cobro " + idRechazar + " rechazado.");
+    }
+  } catch (e) { mensaje("mensaje", "error", e.mensaje); }
+  refrescar();
+});
+
+function salir() {
+  clearInterval(refresco);
+  sesion = null;
+  $("pantallaBilletera").hidden = true;
+  $("pantallaIngreso").hidden = false;
+  ocultar("mensaje");
+}
+$("salir").addEventListener("click", salir);
+</script>
+</body>
+</html>

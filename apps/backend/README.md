@@ -2,7 +2,7 @@
 
 Backend Java del grupo 6 para el proyecto de Programación V (UNACHI).
 Integra el pago con **PagaYa** (billetera simulada del docente) siguiendo el
-patrón cliente-servidor y el contrato [`CONTRATO-PAGAYA.md`](../../docs/contratos/CONTRATO-PAGAYA.md).
+patrón cliente-servidor y el contrato [`CONTRATO-PAGAYA.md`](../../docs/contracts/CONTRATO-PAGAYA.md).
 
 ```
 [Página web G6] --HTTP--> [Este servidor :8081] --HTTP + X-Api-Key--> [PagaYa :8080]
@@ -12,7 +12,7 @@ web/index.html            esta aplicación (Java)        pagaya-api.jar del doce
 La página web **nunca** habla con PagaYa: solo con este servidor. La API Key
 vive únicamente en `tienda-g6.properties`.
 
-## Estructura (misma capas que la tienda-modelo del kit)
+## Estructura (capas del kit del docente)
 
 ```
 apps/backend/
@@ -63,7 +63,7 @@ psql -h localhost -p 5433 -U pagaya -d tienda_g6 -f sql/02-inventario.sql
 
 ## 3. Probar el flujo completo
 
-1. Enciende PagaYa (Docker): `docker compose up -d` en `pagaya-docker` → API en `:8090`, billetera en `http://localhost:8090/billetera`.
+1. Enciende PagaYa (Docker): `cd infra && docker compose up -d` → API en `:8090`, billetera en `http://localhost:8090/billetera`.
 2. Enciende este backend → web de la tienda en `http://localhost:8081`.
 3. Compra en la tienda, escribe `60000001` (PIN `1234` en la billetera) y paga.
 4. El backend crea el cobro (`POST /api/cobros` con `Idempotency-Key: g6-{referencia}`),

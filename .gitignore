@@ -1,16 +1,23 @@
 # ---------------- Secretos y configuración real ----------------
-# La API Key y la URL de PagaYa viven SOLO en el servidor.
+.env
+.env.*
+!.env.example
 apps/backend/tienda-g6.properties
 **/tienda-g6.properties
 !**/tienda-g6.properties.example
 **/pagaya.properties
+!**/pagaya.properties.example
 **/tienda.properties
 *.key
 *.pem
 
-# PagaYa y la Tienda Modelo son del docente: se ejecutan desde su kit,
-# no se versionan (sus SQL de ejemplo contienen API Keys de otros grupos).
+# Kit original del docente y runtime local: se ejecutan desde fuera de Git
+# (sus SQL de ejemplo contienen API Keys de otros grupos).
 apps/pagaya-api/
+infra/postgres/data/
+infra/postgres/pgsql/
+infra/postgres/descarga/
+infra/postgres/*.log
 
 # ---------------- Compilados y dependencias ----------------
 *.class
@@ -29,10 +36,9 @@ Thumbs.db
 .idea/
 .vscode/
 
-# ---------------- Copias de la PagaYa del docente ----------------
-# El kit incluye su propio código; no versionamos resultados de ejecución.
+# Resultados de ejecución del kit.
 *.log
 
 # QR generado: apunta a una IP local o a una URL efímera de ngrok;
-# se regenera en cada arranque con tools/scripts/arrancar-movil.sh.
-assets/capturas/QR_Tienda_G6.png
+# se regenera en cada arranque con scripts/arrancar-movil.sh.
+docs/screenshots/QR_Tienda_G6.png

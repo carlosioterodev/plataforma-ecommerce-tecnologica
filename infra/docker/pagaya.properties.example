@@ -1,0 +1,19 @@
+# ===================== PagaYa · configuración (CONTENEDOR) =====================
+# Puerto HTTP donde escucha la API (dentro y fuera del contenedor)
+puerto=8090
+
+# ---- Base de datos ----
+# Dentro de docker compose, el host de la BD es el SERVICIO "postgres" (no localhost).
+# db.clave debe coincidir con POSTGRES_PASSWORD de .env / docker-compose.yml.
+db.url=jdbc:postgresql://postgres:5432/pagaya
+db.usuario=pagaya
+db.clave=pagaya2026
+
+# ---- Administración ----
+admin.clave=CAMBIAR-CLAVE
+
+# ---- Reglas ----
+cobro.minutosVencimiento=10
+
+# ---- Carpeta con la app Billetera (billetera.html) ----
+web.carpeta=web

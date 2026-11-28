@@ -1,0 +1,37 @@
+name: pagaya
+
+# Los valores por defecto permiten arrancar sin .env. Para sobreescribirlos,
+# copia .env.example a .env en la raíz del repositorio; los scripts le pasan
+# ese archivo a Compose con --env-file.
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: pagaya-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pagaya}
+      POSTGRES_USER: ${POSTGRES_USER:-pagaya}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pagaya2026}
+    volumes:
+      - pagaya-db-data:/var/lib/postgresql/data
+      # El entrypoint oficial ejecuta los .sql en orden en el primer arranque.
+      - ./docker/sql:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pagaya} -d ${POSTGRES_DB:-pagaya}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  pagaya:
+    build: ./docker
+    container_name: pagaya-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${PAGAYA_PORT:-8090}:8090"
+    restart: unless-stopped
+
+volumes:
+  pagaya-db-data:

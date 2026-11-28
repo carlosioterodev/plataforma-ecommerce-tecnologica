@@ -23,3 +23,8 @@ pagaya.apiKey=PEGAR-AQUI-LA-API-KEY-DEL-DOCENTE
 db.url=jdbc:postgresql://localhost:5433/tienda_g6
 db.usuario=pagaya
 db.clave=CAMBIAR-CLAVE-LOCAL
+
+# PIN del CRM (/admin/): se comprueba SOLO en el servidor y nunca se envía al
+# navegador. El login devuelve una cookie HttpOnly opaca. Pon aquí tu PIN real;
+# este archivo de ejemplo NO se usa directamente (el real está ignorado por Git).
+admin.pin=CAMBIAR-PIN-ADMIN

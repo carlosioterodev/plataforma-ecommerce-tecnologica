@@ -2,8 +2,10 @@ package pa.ac.unachi.g6;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import pa.ac.unachi.g6.controller.AdminController;
 import pa.ac.unachi.g6.controller.ClienteController;
 import pa.ac.unachi.g6.controller.PedidoController;
+import pa.ac.unachi.g6.http.AdminSesion;
 import pa.ac.unachi.g6.integracion.PagaYaCliente;
 import pa.ac.unachi.g6.repository.ClienteRepository;
 import pa.ac.unachi.g6.repository.InventarioRepository;
@@ -49,6 +51,8 @@ public class TiendaG6 {
         String dbUrl = cfg.getProperty("db.url", "jdbc:postgresql://localhost:5433/tienda_g6").trim();
         String dbUsuario = cfg.getProperty("db.usuario", "pagaya").trim();
         String dbClave = cfg.getProperty("db.clave", "pagaya2026").trim();
+        // PIN del CRM: SOLO servidor. Nunca se envía al navegador ni se versiona.
+        String pinAdmin = cfg.getProperty("admin.pin", "").trim();
         if (apiKey.isEmpty()) {
             System.err.println("Falta pagaya.apiKey en tienda-g6.properties (la entrega el docente).");
             System.exit(1);
@@ -61,7 +65,11 @@ public class TiendaG6 {
         PedidoService servicio = new PedidoService(repo, inventario, pagaYa);
 
         // Capas del registro de clientes (tabla cliente, PIN hasheado).
-        ClienteService clientes = new ClienteService(new ClienteRepository(dbUrl, dbUsuario, dbClave));
+        ClienteRepository repoClientes = new ClienteRepository(dbUrl, dbUsuario, dbClave);
+        ClienteService clientes = new ClienteService(repoClientes);
+
+        // Sesiones opacas del panel de administración (/admin/).
+        AdminSesion sesiones = new AdminSesion();
 
         // La web se sirve SIEMPRE desde disco (carpeta web/ del directorio de trabajo),
         // nunca se empaqueta en el jar. Dejamos constancia de la ruta exacta para
@@ -69,9 +77,10 @@ public class TiendaG6 {
         System.out.println("Web servida desde: " + new File("web").getCanonicalFile());
 
         HttpServer servidor = HttpServer.create(new InetSocketAddress("0.0.0.0", puerto), 0);
-        // El prefijo más largo gana: /api/clientes no lo absorbe el /api/ de pedidos.
-        servidor.createContext("/api/clientes", new ClienteController(clientes));
-        servidor.createContext("/api/", new PedidoController(servicio, inventario, pagaYa));
+        // El prefijo más largo gana: /api/admin y /api/clientes no los absorbe el /api/ de pedidos.
+        servidor.createContext("/api/admin", new AdminController(repo, repoClientes, inventario, pinAdmin, sesiones));
+        servidor.createContext("/api/clientes", new ClienteController(clientes, sesiones));
+        servidor.createContext("/api/", new PedidoController(servicio, inventario, pagaYa, sesiones));
         servidor.createContext("/", TiendaG6::paginaWeb);
         servidor.setExecutor(Executors.newFixedThreadPool(8));
         servidor.start();
@@ -87,7 +96,9 @@ public class TiendaG6 {
     /** Sirve la página web del grupo (carpeta web/): index.html, css/, js/, img/. */
     private static void paginaWeb(HttpExchange ex) throws IOException {
         String ruta = ex.getRequestURI().getPath();
+        // El export de Next.js con trailingSlash guarda /admin/ como web/admin/index.html.
         if (ruta.equals("/")) ruta = "/index.html";
+        else if (ruta.endsWith("/")) ruta = ruta + "index.html";
 
         // Nunca salir de la carpeta web/ (protección básica contra "../")
         File archivo = new File("web", ruta.substring(1)).getCanonicalFile();

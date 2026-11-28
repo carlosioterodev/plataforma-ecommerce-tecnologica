@@ -1,6 +1,8 @@
 package pa.ac.unachi.g6.controller;
 
+import pa.ac.unachi.g6.exception.ApiException;
 import pa.ac.unachi.g6.exception.DatosInvalidosException;
+import pa.ac.unachi.g6.http.AdminSesion;
 import pa.ac.unachi.g6.http.ManejadorBase;
 import pa.ac.unachi.g6.http.Peticion;
 import pa.ac.unachi.g6.http.Respuesta;
@@ -30,7 +32,7 @@ import java.util.Map;
  *
  * Rutas adicionales de apoyo:
  *   GET  /api/salud              estado del backend y de la conexión con PagaYa
- *   GET  /api/pedidos            últimos 100 pedidos (panel interno del grupo)
+ *   GET  /api/pedidos            últimos 100 pedidos (SOLO admin del CRM)
  *   POST /api/pedidos/{id}/cancelar   anular (pendiente) o reembolsar (pagado)
  */
 public class PedidoController extends ManejadorBase {
@@ -38,11 +40,14 @@ public class PedidoController extends ManejadorBase {
     private final PedidoService servicio;
     private final InventarioRepository inventario;
     private final PagaYaCliente pagaYa;
+    private final AdminSesion sesiones;
 
-    public PedidoController(PedidoService servicio, InventarioRepository inventario, PagaYaCliente pagaYa) {
+    public PedidoController(PedidoService servicio, InventarioRepository inventario,
+                            PagaYaCliente pagaYa, AdminSesion sesiones) {
         this.servicio = servicio;
         this.inventario = inventario;
         this.pagaYa = pagaYa;
+        this.sesiones = sesiones;
     }
 
     @Override
@@ -72,6 +77,7 @@ public class PedidoController extends ManejadorBase {
     private Respuesta pedidos(Peticion p, List<String> s, String m) {
         if (s.size() == 2 && m.equals("POST")) return crear(p);
         if (s.size() == 2 && m.equals("GET")) {
+            exigirAdmin(p);
             List<Map<String, Object>> lista = new ArrayList<Map<String, Object>>();
             for (Pedido pe : servicio.listar()) lista.add(pe.aMapa());
             return Respuesta.ok(lista);
@@ -81,6 +87,13 @@ public class PedidoController extends ManejadorBase {
             return Respuesta.ok(servicio.cancelar(idDeRuta(s.get(2))).aMapa());
         }
         return s.size() <= 4 ? metodoNoPermitido(p) : rutaNoEncontrada(p);
+    }
+
+    /** Solo el panel /admin/ puede listar todos los pedidos; el polling por id es público. */
+    private void exigirAdmin(Peticion p) {
+        if (!sesiones.esAdmin(p)) {
+            throw new ApiException(401, "Sesión de administrador requerida", null);
+        }
     }
 
     /** POST /api/pedidos: valida el contrato y delega en el servicio. */

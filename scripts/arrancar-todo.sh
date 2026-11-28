@@ -11,6 +11,7 @@
 # Opciones:
 #   --ip IP       IP/host de la PagaYa del docente (modo entrega)
 #   --api-key KEY API Key del comercio (modo entrega; si no, se pide oculta)
+#   G6_ADMIN_PIN  PIN del CRM /admin/ (si no, se pide oculta la primera vez)
 #   --no-compile  reutilizar el jar existente
 #   --no-build-frontend  reutilizar g6-frontend-next/out/ existente
 # =====================================================================
@@ -65,12 +66,12 @@ backup_properties() {
   fi
 }
 
-# Reescribe puerto / URL / API Key conservando el resto del archivo.
+# Reescribe puerto / URL / API Key / PIN admin conservando el resto del archivo.
 write_properties() {
-  local puerto="$1" url="$2" key="${3:-}"
-  python3 - "$PROPS" "$puerto" "$url" "$key" <<'PY'
+  local puerto="$1" url="$2" key="${3:-}" pin="${4:-}"
+  python3 - "$PROPS" "$puerto" "$url" "$key" "$pin" <<'PY'
 import pathlib, re, sys
-ruta, puerto, url, clave = sys.argv[1:5]
+ruta, puerto, url, clave, pin = sys.argv[1:6]
 p = pathlib.Path(ruta)
 lineas = p.read_text(encoding="utf-8").splitlines()
 salida, vistos = [], set()
@@ -84,12 +85,35 @@ for linea in lineas:
             salida.append("pagaya.url=" + url); vistos.add(k); continue
         if k == "pagaya.apiKey" and clave:
             salida.append("pagaya.apiKey=" + clave); vistos.add(k); continue
+        if k == "admin.pin" and pin:
+            salida.append("admin.pin=" + pin); vistos.add(k); continue
     salida.append(linea)
-for k, v in [("puerto", puerto), ("pagaya.url", url)] + ([("pagaya.apiKey", clave)] if clave else []):
+for k, v in [("puerto", puerto), ("pagaya.url", url)]:
     if k not in vistos:
+        salida.append(k + "=" + v)
+for k, v in [("pagaya.apiKey", clave), ("admin.pin", pin)]:
+    if v and k not in vistos:
         salida.append(k + "=" + v)
 p.write_text("\n".join(salida) + "\n", encoding="utf-8")
 PY
+}
+
+# El PIN se toma de G6_ADMIN_PIN, del properties ya configurado o se pide oculto.
+pin_configurado() {
+  [ -f "$PROPS" ] || return 1
+  local valor
+  valor="$(grep -E '^[[:space:]]*admin\.pin[[:space:]]*=' "$PROPS" | tail -n 1 | cut -d= -f2- | tr -d '[:space:]')"
+  [ -n "$valor" ] && [ "$valor" != "CAMBIAR-PIN-ADMIN" ]
+}
+
+obtener_pin_admin() {
+  local pin="${G6_ADMIN_PIN:-}"
+  if [ -z "$pin" ] && ! pin_configurado; then
+    read -rsp "PIN del CRM G6 (solo servidor, no se mostrará): " pin
+    printf '\n'
+    [ -n "$pin" ] || die "El PIN del CRM no puede estar vacío"
+  fi
+  printf '%s' "$pin"
 }
 
 configure_local() {
@@ -99,7 +123,10 @@ configure_local() {
   elif [ ! -f "$PROPS" ]; then
     die "No existe tienda-g6.properties. Cópialo de tienda-g6.properties.example y pon la API Key local."
   fi
-  write_properties "8085" "http://localhost:8090"
+  local pin
+  pin="$(obtener_pin_admin)"
+  write_properties "8085" "http://localhost:8090" "" "$pin"
+  cp "$PROPS" "$BACKUP"   # conserva el PIN elegido para futuros arranques
   (cd "$KIT" && python3 scripts/preparar-entrega.py --local >/dev/null)
   PUERTO=8085
   PAGA_BASE="http://localhost:8090"
@@ -120,7 +147,10 @@ configure_entrega() {
     printf '\n'
   fi
   [ -n "$API_KEY" ] || die "Falta la API Key"
-  write_properties "8081" "$PAGA_BASE" "$API_KEY"
+  local pin
+  pin="$(obtener_pin_admin)"
+  write_properties "8081" "$PAGA_BASE" "$API_KEY" "$pin"
+  cp "$PROPS" "$BACKUP"   # conserva el PIN elegido para futuros arranques
   (cd "$KIT" && python3 scripts/preparar-entrega.py --entrega >/dev/null)
   PUERTO=8081
   say "API Key configurada en el servidor (oculta, no se imprime)"
@@ -229,9 +259,10 @@ show_urls() {
   URL útiles
   ----------
   Tienda G6             http://localhost:$PUERTO/
+  CRM (solo lectura)    http://localhost:$PUERTO/admin/   [PIN configurado en el servidor]
   Salud backend         http://localhost:$PUERTO/api/salud
   Catálogo              http://localhost:$PUERTO/api/productos
-  Pedidos               http://localhost:$PUERTO/api/pedidos
+  Pedidos (admin)       http://localhost:$PUERTO/api/pedidos
   PagaYa (API)          $PAGA_BASE/api/salud
   Billetera             $PAGA_BASE/billetera
   BD propia             localhost:5433 / tienda_g6 (pagaya / pagaya2026)

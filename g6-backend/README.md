@@ -20,6 +20,8 @@ g6-backend/
 │   ├── TiendaG6.java              Servidor HTTP 8081 + página web estática
 │   ├── controller/PedidoController   Rutas API propias (contrato del frontend)
 │   ├── controller/ClienteController  Registro e ingreso de clientes de la tienda
+│   ├── controller/AdminController    CRM de solo lectura (/api/admin)
+│   ├── http/AdminSesion.java         Sesiones opacas con cookie HttpOnly
 │   ├── service/PedidoService         Reglas propias (stock) + coordinación del pago
 │   ├── service/ClienteService        PIN hasheado con PBKDF2 + sal
 │   ├── integracion/PagaYaCliente     ÚNICA clase que habla con PagaYa
@@ -33,7 +35,7 @@ g6-backend/
 ├── web/                        Copia del frontend con DEMO_SIN_BACKEND = false
 ├── sql/                        00-crear-base.sql · 01-esquema.sql · 02-inventario.sql
 ├── lib/                        postgresql-42.7.14.jar (driver JDBC)
-├── tienda-g6.properties        Puerto, PagaYa, API Key y base de datos
+├── tienda-g6.properties        Puerto, PagaYa, API Key, PIN admin y base de datos
 ├── compilar.sh · iniciar.sh
 ```
 
@@ -75,8 +77,21 @@ psql -h localhost -p 5433 -U pagaya -d tienda_g6 -f sql/02-inventario.sql
 | GET | `/api/productos` | Catálogo real con `stock` disponible, `reservado` y `stockBajo` | 200 lista | 503 |
 | POST | `/api/pedidos` | Crear pedido + cobro `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}` | 201 `{id, estado:"PENDIENTE"}` | 400, 422, 503 |
 | GET | `/api/pedidos/{id}` | Consultar pedido (verifica el pago en PagaYa) | 200 `{id, estado, monto}` | 404 |
-| GET | `/api/pedidos` | Últimos 100 pedidos (panel interno) | 200 | 503 |
+| GET | `/api/pedidos` | Últimos 100 pedidos (CRM; requiere cookie `g6_admin`) | 200 | 401, 503 |
 | POST | `/api/pedidos/{id}/cancelar` | Anular (pendiente) o reembolsar (pagado) | 200 | 404, 409, 503 |
+
+### CRM de solo lectura
+
+| Método | Ruta | Qué hace | Éxito | Errores |
+| --- | --- | --- | --- | --- |
+| GET | `/api/admin/sesion` | ¿Hay sesión de administrador? | 200 `{autenticado}` | — |
+| POST | `/api/admin/login` | Compara `{pin}` con `admin.pin` | 200 + cookie `g6_admin` HttpOnly | 401, 503 |
+| POST | `/api/admin/logout` | Invalida la sesión | 200 + cookie expirada | — |
+| GET | `/api/admin/datos` | `{resumen, pedidos, clientes, productos}` | 200 | 401 |
+
+`GET /api/clientes` y `GET /api/clientes/{telefono}` también requieren la cookie;
+el registro y login de clientes, el polling de pedidos y el catálogo siguen públicos.
+El PIN se compara solo en el servidor y nunca se guarda en el navegador.
 
 El formato único de error es el mismo del contrato de PagaYa
 (`{timestamp, status, error, mensaje, ruta, detalles}`).

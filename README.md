@@ -14,7 +14,7 @@
 - [Contrato de nuestra API y llamadas a PagaYa](CONTRATO-G6.md) · [Backlog del MVP](BACKLOG_G6.md)
 - [Backend y instrucciones de ejecución](g6-backend/README.md) · [Frontend actual (Next.js)](g6-frontend-next/README.md) · [Frontend original](g6-frontend/README.md)
 - Configuración: copiar `g6-backend/tienda-g6.properties.example` a
-  `g6-backend/tienda-g6.properties` y rellenar la API Key. El archivo real NO se versiona.
+  `g6-backend/tienda-g6.properties` y rellenar la API Key y `admin.pin`. El archivo real NO se versiona.
 - Regla propia: inventario con stock reservado mientras espera el pago, devuelto si no se
   completa, y alerta de stock bajo (`GET /api/productos`).
 - Cuenta de la tienda: «Crear cuenta / Iniciar sesión» está en la cabecera (siempre visible);
@@ -22,6 +22,10 @@
   El PIN se guarda hasheado (PBKDF2 + sal) y el navegador solo recuerda nombre y teléfono.
   Hace falta cuenta activa para pagar. El alta de usuarios de PagaYa sigue siendo
   administrativa (`X-Admin-Key`).
+- CRM de **solo lectura** en `http://localhost:8085/admin/` (enlace «Admin» en la
+  cabecera): KPIs de ventas, pedidos, clientes e inventario con búsqueda y filtros.
+  Acceso con PIN configurado solo en el servidor (`admin.pin`); el navegador recibe
+  una cookie HttpOnly opaca y nunca guarda el PIN. Ver [COMANDOS_G6.txt](COMANDOS_G6.txt).
 
 ## Acceso desde el móvil (G6)
 

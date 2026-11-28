@@ -23,7 +23,7 @@ Nuestra API **no** exige `X-Api-Key`: la autenticación es responsabilidad de Pa
 | GET | `/api/productos` | — | `200` lista de 18 productos con `id, nombre, marca, precio, stock (disponible), stockTotal, reservado, stockBajo, umbralAlerta, rating, categoria, tipo` | `503` inventario no responde |
 | POST | `/api/pedidos` | `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}` | `201 {"id":9,"estado":"PENDIENTE","monto":219.00,"cobroPagaYa":12,"venceEn":"...","referencia":"G6-..."}` + cabecera `Location` | `400` datos; `409` conflicto; `422` stock insuficiente, teléfono sin PagaYa o tope B/. 500 excedido; `503` PagaYa/base no responde |
 | GET | `/api/pedidos/{id}` | — | `200 {"id":9,"estado":"PAGADO\|PENDIENTE\|RECHAZADO\|ANULADO\|VENCIDO\|REEMBOLSADO","monto":219.00,...}`; si está `PENDIENTE`, consulta a PagaYa antes de responder | `404` pedido inexistente; `503` PagaYa no responde (se devuelve el pedido tal cual y se reintenta) |
-| GET | `/api/pedidos` | — | `200` últimos 100 pedidos (panel interno del grupo) | `503` |
+| GET | `/api/pedidos` | cookie `g6_admin` | `200` últimos 100 pedidos (CRM, solo lectura) | `401` sin sesión admin; `503` |
 | POST | `/api/pedidos/{id}/cancelar` | — | `200` pedido `ANULADO` (si estaba pendiente) o `REEMBOLSADO` (si estaba pagado), con stock devuelto | `404` inexistente; `409` ya cerrado; `503` |
 
 ### Registro de clientes de la tienda
@@ -32,8 +32,8 @@ Nuestra API **no** exige `X-Api-Key`: la autenticación es responsabilidad de Pa
 | --- | --- | --- | --- | --- |
 | POST | `/api/clientes` | `{nombre, telefono, pin}` | `201 {telefono, nombre, creadoEn}` + `Location` | `400` formato (PIN de 4 dígitos); `409` teléfono repetido; `503` BD |
 | POST | `/api/clientes/login` | `{telefono, pin}` | `200` cliente sin credenciales | `400` formato; `401` teléfono o PIN incorrectos |
-| GET | `/api/clientes/{telefono}` | — | `200` cliente sin credenciales | `404` inexistente; `503` |
-| GET | `/api/clientes` | — | `200` últimos 100 clientes | `503` |
+| GET | `/api/clientes/{telefono}` | cookie `g6_admin` | `200` cliente sin credenciales (CRM) | `401` sin sesión admin; `404` inexistente; `503` |
+| GET | `/api/clientes` | cookie `g6_admin` | `200` últimos 100 clientes (CRM) | `401` sin sesión admin; `503` |
 
 El PIN se guarda como hash **PBKDF2** con sal aleatoria de 16 bytes (tabla `cliente`);
 no se almacena ni se devuelve en claro, y el navegador solo recuerda nombre y teléfono.
@@ -44,6 +44,25 @@ En la web, «Crear cuenta / Iniciar sesión» vive en la **cabecera**, visible s
 el carrito; el modal ofrece ambas acciones. El checkout solo permite pagar si hay una
 cuenta activa (`g6Cliente` en `localStorage`); si no la hay, muestra un aviso y abre el
 modal.
+
+### CRM de solo lectura (`/admin/`)
+
+El panel está en el mismo export estático (`/admin/index.html`) y solo consulta datos.
+La autenticación es **del servidor**: el PIN se compara con `admin.pin` (properties,
+ignorado por Git) y la respuesta fija una cookie opaca `g6_admin` con `HttpOnly`,
+`SameSite=Strict` y 8 horas de validez. El navegador no guarda el PIN ni el token.
+
+| Método | Ruta | Cuerpo / cookie | Respuesta de éxito | Errores |
+| --- | --- | --- | --- | --- |
+| GET | `/api/admin/sesion` | — | `200 {"autenticado":true\|false}` | — |
+| POST | `/api/admin/login` | `{pin}` | `200 {"autenticado":true}` + `Set-Cookie: g6_admin=<token>; HttpOnly; SameSite=Strict; Max-Age=28800` | `401` PIN incorrecto; `503` PIN no configurado |
+| POST | `/api/admin/logout` | cookie `g6_admin` | `200 {"autenticado":false}` + cookie expirada | — |
+| GET | `/api/admin/datos` | cookie `g6_admin` | `200 {resumen, pedidos, clientes, productos}` | `401` sin sesión |
+
+`resumen` = `{pedidos, pagados, pendientes, cancelados, clientes, productos,
+ingresos, stockBajo, reservado}`; `ingresos` suma solo pedidos `PAGADO`. Cada pedido
+incluye además `telefono, nombre, descripcion, detalle` además de los campos de
+`GET /api/pedidos/{id}`. No existe ninguna ruta del CRM para modificar datos.
 
 ### Reglas propias de G6 (inventario)
 

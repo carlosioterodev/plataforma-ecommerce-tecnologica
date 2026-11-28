@@ -8,10 +8,12 @@ y todo el flujo de cuenta, stock reservado y pagos con PagaYa se conserva.
 ## Arquitectura
 
 - `app/page.tsx`: página estática; no hace fetch en build.
-- `components/storefront.tsx`: catálogo, carrito, cuenta y modal de pago.
+- `app/admin/page.tsx` + `components/admin-panel.tsx`: CRM de solo lectura en `/admin/`.
+- `components/storefront.tsx`: catálogo, carrito, cuenta y modal de pago; enlace «Admin».
 - `lib/g6-api.ts`: capa same-origin hacia el backend Java:
   `/api/productos`, `/api/clientes`, `/api/clientes/login`, `/api/pedidos`,
   `/api/pedidos/{id}` y `/api/pedidos/{id}/cancelar`.
+- `lib/g6-admin-api.ts`: sesión, login/logout y datos del CRM (`/api/admin/...`).
 - `public/img/pN.*`: fotos del catálogo, copiadas desde `g6-frontend/img/`.
 - `next.config.mjs`: `output: 'export'` + `trailingSlash: true`.
 
@@ -19,6 +21,9 @@ La API Key de PagaYa y el PIN hasheado de los clientes **nunca** llegan al
 navegador. `localStorage.g6Cliente` guarda únicamente `{telefono, nombre}`.
 El carrito se guarda en `localStorage.g6_techstore_carrito` como
 `[{id, quantity}]`.
+
+El CRM comprueba el PIN solo en el servidor; el navegador recibe una cookie
+`HttpOnly` opaca (`g6_admin`) y no conserva el PIN en memoria después del login.
 
 ## Desarrollo
 

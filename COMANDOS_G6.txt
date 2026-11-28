@@ -72,8 +72,11 @@ Luego verifica/ajusta estas claves dentro del archivo:
   db.usuario=pagaya
   db.clave=<CLAVE_LOCAL_BD>
   pagaya.apiKey=<API_KEY_LOCAL>
+  admin.pin=<PIN_DEL_CRM>          (solo servidor; nunca en la web ni en Git)
 La clave local de la BD y la API Key ya están en el backup; no las reescribas
-a mano si no hiciste una instalación nueva.
+a mano si no hiciste una instalación nueva. Si falta admin.pin, el script lo
+pide oculto la primera vez o se toma de la variable G6_ADMIN_PIN. El valor no
+se imprime ni se guarda en el navegador.
 
 --- 2.5 Compilar y arrancar el backend ---
 cd "$KIT/g6-backend"
@@ -116,10 +119,12 @@ docker exec pagaya-db psql -U pagaya -d tienda_g6 -c 'SELECT telefono, nombre FR
 --------------------------------------------------------------------------------
 
 Tienda G6          http://localhost:8085/
+CRM (admin)        http://localhost:8085/admin/
 Salud backend      http://localhost:8085/api/salud
 Catálogo           http://localhost:8085/api/productos
-Pedidos            http://localhost:8085/api/pedidos
-Clientes           http://localhost:8085/api/clientes
+Pedidos (admin)    http://localhost:8085/api/pedidos
+Clientes (admin)   http://localhost:8085/api/clientes
+Datos CRM (admin)  http://localhost:8085/api/admin/datos
 API PagaYa         http://localhost:8090/api/salud
 Billetera PagaYa   http://localhost:8090/billetera
 Base de datos      localhost:5433 / tienda_g6 (usuario pagaya; clave la del script)
@@ -127,6 +132,28 @@ Base de datos      localhost:5433 / tienda_g6 (usuario pagaya; clave la del scri
 Cuenta de prueba en PagaYa: 60000001  PIN 1234  (saldo B/. 600.00 tras reset)
 En la web, «Crear cuenta / Iniciar sesión» está en la cabecera. Hay que tener
 una cuenta activa en la tienda para poder pagar.
+
+--------------------------------------------------------------------------------
+4.1) CRM DE SOLO LECTURA (/admin/)
+--------------------------------------------------------------------------------
+
+Abre http://localhost:8085/admin/ (enlace «Admin» en la cabecera de la tienda).
+Escribe el PIN configurado en el servidor (admin.pin). El servidor comprueba el
+PIN y devuelve una cookie HttpOnly opaca: el PIN NO se guarda en localStorage ni
+viaja en las peticiones siguientes. Cierra sesión con «Salir».
+
+Muestra KPIs de ingresos cobrados, pedidos pagados/pendientes/cancelados,
+clientes, productos, stock bajo y unidades reservadas. Pestañas:
+  - Pedidos: fecha, cliente, teléfono, referencia, estado y monto; botón para
+    ver descripción, detalle del carrito, id de cobro y vencimiento.
+  - Clientes: nombre, teléfono y fecha de registro; buscador.
+  - Inventario: precio, disponible, reservado, total y alerta de stock bajo.
+
+Es SOLO lectura: no hay botones para cancelar pedidos ni editar clientes o
+productos. Las rutas administrativas responden 401 sin la cookie:
+  GET /api/clientes, GET /api/clientes/{tel}, GET /api/pedidos, GET /api/admin/datos
+Siguen públicas: POST /api/clientes, POST /api/clientes/login, POST /api/pedidos,
+GET /api/pedidos/{id} (polling), GET /api/productos, GET /api/salud.
 
 --------------------------------------------------------------------------------
 5) MODO ENTREGA (PagaYa del docente, puerto 8081)
@@ -157,6 +184,7 @@ python scripts/verificacion/verificar_g6_next.py            # catálogo y cuenta
 python scripts/verificacion/verificar_g6_next_flujo.py      # bloqueo, login, pago real
 python scripts/verificacion/verificar_g6_next_extra.py      # registro, reserva, cancelación
 python scripts/verificacion/verificar_g6_next_movil.py      # vista móvil sin desbordes
+python scripts/verificacion/verificar_admin.py              # CRM: login PIN, KPIs, tablas, logout
 python scripts/verificacion/verificar_ngrok.py              # túnel + aviso Visit Site
 
 Comprueban: 18 productos, botón visible en la cabecera, pago bloqueado sin

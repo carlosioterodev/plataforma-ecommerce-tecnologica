@@ -157,6 +157,7 @@ python scripts/verificacion/verificar_g6_next.py            # catálogo y cuenta
 python scripts/verificacion/verificar_g6_next_flujo.py      # bloqueo, login, pago real
 python scripts/verificacion/verificar_g6_next_extra.py      # registro, reserva, cancelación
 python scripts/verificacion/verificar_g6_next_movil.py      # vista móvil sin desbordes
+python scripts/verificacion/verificar_ngrok.py              # túnel + aviso Visit Site
 
 Comprueban: 18 productos, botón visible en la cabecera, pago bloqueado sin
 cuenta, registro/login, reserva de stock, pago real y cancelación con PagaYa,

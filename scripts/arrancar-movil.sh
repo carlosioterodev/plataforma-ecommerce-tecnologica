@@ -117,16 +117,52 @@ configurar_token() {
   fi
 }
 
+# Solo aceptamos URLs públicas reales de ngrok. El log contiene líneas como
+# "https://update.ngrok-agent.com/check\":/" que NO son el túnel.
+url_valida() {
+  # Los túneles gratuitos actuales terminan en ngrok-free.dev; los antiguos,
+  # en ngrok-free.app o ngrok.app. Nunca aceptar update.ngrok-agent.com.
+  case "$1" in
+    https://*.ngrok.app|https://*.ngrok.app/*|https://*.ngrok.dev|https://*.ngrok.dev/*|\
+    https://*.ngrok-free.app|https://*.ngrok-free.app/*|https://*.ngrok-free.dev|https://*.ngrok-free.dev/*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 url_ngrok() {
   local url="" i
   for i in $(seq 1 40); do
-    [ -s "$URLFILE" ] && { cat "$URLFILE"; return 0; }
-    url="$(curl -fsS --max-time 2 http://127.0.0.1:4040/api/tunnels 2>/dev/null | \
-      python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((t["public_url"] for t in d.get("tunnels",[]) if t.get("proto")=="https"), ""))' 2>/dev/null || true)"
-    if [ -z "$url" ]; then
-      url="$(grep -oE 'https://[a-zA-Z0-9.-]+\.ngrok[^[:space:]]*' "$LOG" 2>/dev/null | head -1 || true)"
+    if [ -s "$URLFILE" ]; then
+      url="$(cat "$URLFILE")"
+      if url_valida "$url"; then echo "$url"; return 0; fi
     fi
-    if [ -n "$url" ]; then
+    # 1) Fuente preferida: API local del agente ngrok (:4040).
+    url="$(curl -fsS --max-time 2 http://127.0.0.1:4040/api/tunnels 2>/dev/null | \
+      python3 -c 'import json,sys,re
+try:
+    d=json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+for t in d.get("tunnels",[]):
+    u=t.get("public_url","")
+    if t.get("proto")=="https" and re.match(r"^https://[A-Za-z0-9-]+\.ngrok(-free)?\.(app|dev)/?$", u):
+        print(u.rstrip("/")); break' 2>/dev/null || true)"
+    # 2) Respaldo: línea "started tunnel ... url=https://..." del log.
+    if [ -z "$url" ]; then
+      url="$(python3 - "$LOG" <<'PY' 2>/dev/null || true
+import re, sys
+try:
+    texto = open(sys.argv[1], encoding='utf-8', errors='replace').read()
+except OSError:
+    sys.exit(0)
+for u in re.findall(r'(?:msg="started tunnel"|url=)([^\s"]+)', texto):
+    u = u.rstrip('"')
+    if re.match(r'^https://[A-Za-z0-9-]+\.ngrok(-free)?\.(app|dev)/?$', u):
+        print(u.rstrip('/')); break
+PY
+)"
+    fi
+    if url_valida "$url"; then
       printf '%s\n' "$url" > "$URLFILE"
       echo "$url"
       return 0

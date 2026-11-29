@@ -92,6 +92,32 @@ public class PedidoService {
         return repo.listar();
     }
 
+    /** Historial del cliente: solo sus pedidos, con líneas y metadata de factura. */
+    public List<Pedido> historial(String telefonoAutenticado) {
+        if (telefonoAutenticado == null) {
+            throw new NoAutorizadoException("Necesitas iniciar sesión para ver tus pedidos");
+        }
+        List<Pedido> lista = repo.listarPorTelefono(telefonoAutenticado);
+        for (Pedido pedido : lista) {
+            // Un PENDIENTE puede haberse pagado desde la última visita: se
+            // sincroniza ANTES de responder. Sin PagaYa, la API responde 503
+            // limpio en vez de devolver un estado viejo como si fuera válido.
+            if ("PENDIENTE".equals(pedido.getEstado()) && pedido.getCobroId() != null) {
+                try {
+                    sincronizar(pedido);
+                } catch (ErrorPagaYa e) {
+                    throw traducir(e);
+                }
+            }
+        }
+        return lista;
+    }
+
+    /** Listado del CRM con líneas y metadata de factura. */
+    public List<Pedido> listarDetallado() {
+        return repo.listarDetallado();
+    }
+
     /** Devuelve el pedido; si espera pago, primero pregunta a PagaYa si ya lo aprobaron. */
     public Pedido obtener(long id) {
         Pedido p = buscar(id);

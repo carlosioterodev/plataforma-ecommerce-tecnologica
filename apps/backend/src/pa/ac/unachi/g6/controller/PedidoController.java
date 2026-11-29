@@ -37,6 +37,10 @@ import java.util.Map;
  *                                -> 201 {id, estado:"PENDIENTE"} · errores 400/422/503
  *   GET  /api/pedidos/{id}       -> 200 {id, estado, monto}
  *                                estado ∈ PENDIENTE | PAGADO | RECHAZADO | ANULADO | VENCIDO | REEMBOLSADO
+ *   GET  /api/clientes/mis-pedidos
+ *                                cookie g6_cliente_sesion -> 200 {telefono, pedidos:[...]}
+ *                                solo los pedidos del teléfono de la sesión, con
+ *                                items, total, cobroPagaYa y metadata de factura
  *
  * Rutas adicionales de apoyo:
  *   GET  /api/salud              estado del backend y de la conexión con PagaYa
@@ -87,6 +91,12 @@ public class PedidoController extends ManejadorBase {
             case "pedidos":
                 return pedidos(p, s, m);
 
+            case "clientes":
+                if (s.size() == 3 && "mis-pedidos".equals(s.get(2))) {
+                    return m.equals("GET") ? misPedidos(p) : metodoNoPermitido(p);
+                }
+                return rutaNoEncontrada(p);
+
             default:
                 return rutaNoEncontrada(p);
         }
@@ -107,6 +117,23 @@ public class PedidoController extends ManejadorBase {
             return cancelarComoCliente(p, id);
         }
         return s.size() <= 4 ? metodoNoPermitido(p) : rutaNoEncontrada(p);
+    }
+
+    /**
+     * GET /api/clientes/mis-pedidos. El teléfono sale SOLO de la cookie opaca;
+     * un parámetro ?telefono=... o un cuerpo nunca puede ampliar el historial.
+     */
+    private Respuesta misPedidos(Peticion p) {
+        String telefono = sesionesCliente.telefonoDe(sesionesCliente.tokenDe(p));
+        if (telefono == null) {
+            throw new ApiException(401, "Sesión de cliente requerida para ver tus pedidos", null);
+        }
+        List<Map<String, Object>> lista = new ArrayList<Map<String, Object>>();
+        for (Pedido pedido : servicio.historial(telefono)) {
+            if (!telefono.equals(pedido.getTelefono())) continue; // defensa en profundidad
+            lista.add(pedido.aMapaHistorial());
+        }
+        return Respuesta.ok(Json.mapa("telefono", telefono, "pedidos", lista));
     }
 
     /** Solo el panel /admin/ puede listar todos los pedidos; el polling por id es público. */

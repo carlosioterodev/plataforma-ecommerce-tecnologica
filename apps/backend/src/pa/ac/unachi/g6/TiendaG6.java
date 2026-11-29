@@ -127,9 +127,14 @@ public class TiendaG6 {
 
         HttpServer servidor = HttpServer.create(new InetSocketAddress("0.0.0.0", puerto), 0);
         // El prefijo más largo gana: /api/admin y /api/clientes no los absorbe el /api/ de pedidos.
+        // /api/clientes/mis-pedidos pertenece a PedidoController (historial), no al
+        // registro/login de ClienteController; se registra como contexto más específico.
+        PedidoController pedidosApi = new PedidoController(servicio, inventario, pagaYa, sesiones,
+                clientes, sesionesCliente, origenesPermitidos);
         servidor.createContext("/api/admin", new AdminController(repo, repoClientes, inventario, pinAdmin, sesiones, origenesPermitidos));
         servidor.createContext("/api/clientes", new ClienteController(clientes, sesiones, otp, sesionesCliente, origenesPermitidos));
-        servidor.createContext("/api/", new PedidoController(servicio, inventario, pagaYa, sesiones, clientes, sesionesCliente, origenesPermitidos));
+        servidor.createContext("/api/clientes/mis-pedidos", pedidosApi);
+        servidor.createContext("/api/", pedidosApi);
         servidor.createContext("/", TiendaG6::paginaWeb);
         servidor.setExecutor(Executors.newFixedThreadPool(8));
         servidor.start();

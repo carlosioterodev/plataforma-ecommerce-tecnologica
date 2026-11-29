@@ -346,6 +346,64 @@ public class PedidoRepository {
         }
     }
 
+    /** Listado del CRM con líneas y metadata de factura ya cargadas. */
+    public List<Pedido> listarDetallado() {
+        String sql = "SELECT " + COLUMNAS + " FROM pedido ORDER BY id DESC LIMIT 100";
+        try (Connection con = conectar()) {
+            List<Pedido> lista = new ArrayList<Pedido>();
+            try (PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) lista.add(mapear(rs));
+            }
+            for (Pedido pedido : lista) pedido.setItems(lineasDetalle(con, pedido.getId()));
+            return lista;
+        } catch (SQLException e) {
+            throw noDisponible(e);
+        }
+    }
+
+    /**
+     * Historial del cliente autenticado. El teléfono SIEMPRE viene de la sesión;
+     * la comparación se hace en SQL con PreparedStatement, nunca desde la URL.
+     */
+    public List<Pedido> listarPorTelefono(String telefono) {
+        if (telefono == null || telefono.trim().isEmpty()) return Collections.<Pedido>emptyList();
+        String sql = "SELECT " + COLUMNAS + " FROM pedido WHERE telefono = ? ORDER BY id DESC";
+        try (Connection con = conectar()) {
+            List<Pedido> lista = new ArrayList<Pedido>();
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+                ps.setString(1, telefono.trim());
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) lista.add(mapear(rs));
+                }
+            }
+            for (Pedido pedido : lista) pedido.setItems(lineasDetalle(con, pedido.getId()));
+            return lista;
+        } catch (SQLException e) {
+            throw noDisponible(e);
+        }
+    }
+
+    /** Líneas con nombre/marca del catálogo y PRECIO guardado en el pedido. */
+    private static List<ItemPedido> lineasDetalle(Connection con, long pedidoId) throws SQLException {
+        String sql = "SELECT lp.producto_id, lp.cantidad, lp.precio_unitario, p.nombre, p.marca "
+                + "FROM linea_pedido lp LEFT JOIN producto p ON p.id = lp.producto_id "
+                + "WHERE lp.pedido_id = ? ORDER BY lp.producto_id";
+        List<ItemPedido> lista = new ArrayList<ItemPedido>();
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setLong(1, pedidoId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ItemPedido item = new ItemPedido(rs.getLong("producto_id"), rs.getInt("cantidad"));
+                    item.setNombre(rs.getString("nombre"));
+                    item.setMarca(rs.getString("marca"));
+                    item.setPrecioUnitario(rs.getBigDecimal("precio_unitario"));
+                    lista.add(item);
+                }
+            }
+        }
+        return lista;
+    }
+
     private static Pedido mapear(ResultSet rs) throws SQLException {
         Pedido p = new Pedido(
                 rs.getString("telefono"),

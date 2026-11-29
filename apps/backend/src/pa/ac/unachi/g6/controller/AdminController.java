@@ -98,12 +98,10 @@ public class AdminController extends ManejadorBase {
         int pagados = 0;
         int pendientes = 0;
         int cancelados = 0;
-        for (Pedido pe : pedidos.listar()) {
-            Map<String, Object> mapa = new java.util.LinkedHashMap<String, Object>(pe.aMapa());
-            mapa.put("telefono", pe.getTelefono());
-            mapa.put("nombre", pe.getNombre());
-            mapa.put("descripcion", pe.getDescripcion());
-            mapa.put("detalle", pe.getDetalle());
+        for (Pedido pe : pedidos.listarDetallado()) {
+            // Misma vista de facturación que /api/clientes/mis-pedidos: el CRM
+            // puede mostrar líneas, total y metadata sin consultar PagaYa.
+            Map<String, Object> mapa = new java.util.LinkedHashMap<String, Object>(pe.aMapaHistorial());
             listaPedidos.add(mapa);
             if ("PAGADO".equals(pe.getEstado())) {
                 pagados++;

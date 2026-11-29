@@ -9,6 +9,11 @@
 # también API_BASE en web/js/pagaya.js).
 puerto=8081
 
+# Orígenes CORS autorizados (separados por coma). Si se deja vacío se usa
+# http://localhost:8085; el mismo origen de la petición siempre se permite.
+# Para ngrok añade su origen exacto, p. ej. https://tunel.ngrok-free.dev
+cors.origenes=http://localhost:8085
+
 # URL de PagaYa.
 #  - Pruebas locales (Docker del kit): http://localhost:8090
 #  - Día de la entrega (servidor del docente): http://IP-DEL-DOCENTE:8080
@@ -25,6 +30,9 @@ db.usuario=pagaya
 db.clave=CAMBIAR-CLAVE-LOCAL
 
 # PIN del CRM (/admin/): se comprueba SOLO en el servidor y nunca se envía al
-# navegador. El login devuelve una cookie HttpOnly opaca. Pon aquí tu PIN real;
-# este archivo de ejemplo NO se usa directamente (el real está ignorado por Git).
+# navegador. El login devuelve una cookie HttpOnly opaca. Acepta texto plano
+# (compatibilidad) o, preferiblemente, un hash generado con:
+#   cd apps/backend && java -cp tienda-g6.jar pa.ac.unachi.g6.util.Pbkdf2
+# y pegando aquí la salida (pbkdf2$120000$salt$hash). El PIN se escribe por stdin.
+# Este archivo de ejemplo NO se usa directamente (el real está ignorado por Git).
 admin.pin=CAMBIAR-PIN-ADMIN

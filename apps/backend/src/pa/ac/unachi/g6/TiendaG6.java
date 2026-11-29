@@ -21,6 +21,11 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.Executors;
 
@@ -51,7 +56,17 @@ public class TiendaG6 {
         String dbUrl = cfg.getProperty("db.url", "jdbc:postgresql://localhost:5433/tienda_g6").trim();
         String dbUsuario = cfg.getProperty("db.usuario", "pagaya").trim();
         String dbClave = cfg.getProperty("db.clave", "pagaya2026").trim();
-        // PIN del CRM: SOLO servidor. Nunca se envía al navegador ni se versiona.
+        // Orígenes CORS (separados por coma). Si está vacío, ManejadorBase usa
+        // http://localhost:8085 y además acepta siempre el mismo origen de la petición.
+        List<String> origenesPermitidos = new ArrayList<String>();
+        String origenesCfg = cfg.getProperty("cors.origenes", "").trim();
+        if (!origenesCfg.isEmpty()) {
+            for (String origen : origenesCfg.split(",")) {
+                if (!origen.trim().isEmpty()) origenesPermitidos.add(origen.trim());
+            }
+        }
+        // PIN del CRM: SOLO servidor. Acepta texto plano (compatibilidad) o
+        // pbkdf2$iteraciones$salt$hash generado por util.Pbkdf2.
         String pinAdmin = cfg.getProperty("admin.pin", "").trim();
         if (apiKey.isEmpty()) {
             System.err.println("Falta pagaya.apiKey en tienda-g6.properties (la entrega el docente).");
@@ -78,9 +93,9 @@ public class TiendaG6 {
 
         HttpServer servidor = HttpServer.create(new InetSocketAddress("0.0.0.0", puerto), 0);
         // El prefijo más largo gana: /api/admin y /api/clientes no los absorbe el /api/ de pedidos.
-        servidor.createContext("/api/admin", new AdminController(repo, repoClientes, inventario, pinAdmin, sesiones));
-        servidor.createContext("/api/clientes", new ClienteController(clientes, sesiones));
-        servidor.createContext("/api/", new PedidoController(servicio, inventario, pagaYa, sesiones));
+        servidor.createContext("/api/admin", new AdminController(repo, repoClientes, inventario, pinAdmin, sesiones, origenesPermitidos));
+        servidor.createContext("/api/clientes", new ClienteController(clientes, sesiones, origenesPermitidos));
+        servidor.createContext("/api/", new PedidoController(servicio, inventario, pagaYa, sesiones, clientes, origenesPermitidos));
         servidor.createContext("/", TiendaG6::paginaWeb);
         servidor.setExecutor(Executors.newFixedThreadPool(8));
         servidor.start();
@@ -100,18 +115,24 @@ public class TiendaG6 {
         if (ruta.equals("/")) ruta = "/index.html";
         else if (ruta.endsWith("/")) ruta = ruta + "index.html";
 
-        // Nunca salir de la carpeta web/ (protección básica contra "../")
-        File archivo = new File("web", ruta.substring(1)).getCanonicalFile();
-        File carpetaWeb = new File("web").getCanonicalFile();
-        boolean ok = archivo.getPath().startsWith(carpetaWeb.getPath()) && archivo.isFile();
-
         byte[] cuerpo;
-        if (ok) {
-            cuerpo = Files.readAllBytes(archivo.toPath());
-        } else {
+        boolean ok = false;
+        try {
+            // toRealPath() resuelve symlinks y normalize() colapsa "../": la
+            // comparación debe hacerse entre Path reales, nunca como prefijo de texto.
+            Path webRoot = Paths.get("web").toRealPath();
+            Path candidato = webRoot.resolve(ruta.substring(1)).normalize();
+            Path real = candidato.toRealPath();
+            ok = real.startsWith(webRoot) && Files.isRegularFile(real);
+            cuerpo = ok ? Files.readAllBytes(real) : "No encontrado".getBytes("UTF-8");
+        } catch (IOException | InvalidPathException e) {
             cuerpo = "No encontrado".getBytes("UTF-8");
         }
+
         ex.getResponseHeaders().set("Content-Type", tipoDeContenido(ruta));
+        ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        ex.getResponseHeaders().set("X-Frame-Options", "DENY");
+        ex.getResponseHeaders().set("Referrer-Policy", "strict-origin-when-cross-origin");
         // Sin caché: el móvil debe ver siempre el HTML/JS más reciente del servidor
         // (el plan gratuito de ngrok cambia de URL y los navegadores pueden guardar copias).
         ex.getResponseHeaders().set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");

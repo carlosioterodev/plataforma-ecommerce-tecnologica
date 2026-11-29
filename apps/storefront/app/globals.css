@@ -366,6 +366,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .pago-check, .pago-error { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #fff; background: #5c9a50; }
 .pago-error { background: var(--destructive); }
 .payment-actions { display: grid; }
+.pago-pin { text-align: left; margin-bottom: 4px; }
 .button-secondary { min-height: 42px; border: 1px solid var(--border); border-radius: 4px; color: var(--foreground); background: transparent; cursor: pointer; font-size: 11px; }
 
 @media (max-width: 900px) {

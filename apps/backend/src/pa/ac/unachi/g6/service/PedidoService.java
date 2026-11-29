@@ -1,6 +1,8 @@
 package pa.ac.unachi.g6.service;
 
+import pa.ac.unachi.g6.exception.ApiException;
 import pa.ac.unachi.g6.exception.ConflictoException;
+import pa.ac.unachi.g6.exception.NoAutorizadoException;
 import pa.ac.unachi.g6.exception.NoEncontradoException;
 import pa.ac.unachi.g6.exception.ReglaNegocioException;
 import pa.ac.unachi.g6.exception.ServicioNoDisponibleException;
@@ -11,6 +13,7 @@ import pa.ac.unachi.g6.model.ItemPedido;
 import pa.ac.unachi.g6.model.Pedido;
 import pa.ac.unachi.g6.repository.InventarioRepository;
 import pa.ac.unachi.g6.repository.PedidoRepository;
+import pa.ac.unachi.g6.repository.PedidoRepository.BloqueoPedido;
 
 import java.math.BigDecimal;
 import java.util.Collections;
@@ -27,7 +30,10 @@ import java.util.Map;
  *     (polling; el frontend consulta cada 3 s).
  *  3. PAGADO descuenta el stock reservado; RECHAZADO / VENCIDO / ANULADO lo
  *     libera; REEMBOLSADO lo devuelve al inventario.
- *  4. Cancelar: si el cobro sigue PENDIENTE se anula; si ya se pagó, se reembolsa.
+ *  4. Cancelar: se bloquea la fila con SELECT ... FOR UPDATE ANTES de llamar a
+ *     PagaYa, así dos intentos concurrentes no pueden reembolsar dos veces.
+ *     El cliente solo puede anular SUS pedidos PENDIENTES; reembolsar un pedido
+ *     PAGADO o cancelar el de otro cliente es exclusivo del administrador.
  *  5. Los errores de PagaYa se TRADUCEN a errores de la tienda: el cliente web
  *     nunca conoce a PagaYa.
  */
@@ -100,23 +106,50 @@ public class PedidoService {
         return p;
     }
 
+    /** Cancelación del CRM: anula pendientes o REEMBOLSA pagados (solo admin). */
     public Pedido cancelar(long id) {
-        Pedido p = buscar(id);
-        try {
-            if ("PENDIENTE".equals(p.getEstado()) && p.getCobroId() != null) {
-                sincronizar(p); // puede que lo hayan pagado hace un segundo
-            }
-            if ("PENDIENTE".equals(p.getEstado()) && p.getCobroId() != null) {
-                pagaYa.anularCobro(p.getCobroId());
-                repo.aplicarEstado(id, "ANULADO");
-                p.setEstado("ANULADO");
+        try (BloqueoPedido bloqueo = repo.bloquear(id)) {
+            Pedido p = bloqueo.pedido();
+            sincronizar(bloqueo, p); // puede que lo hayan pagado hace un segundo
+            String destino;
+            if ("PENDIENTE".equals(p.getEstado())) {
+                if (p.getCobroId() != null) pagaYa.anularCobro(p.getCobroId());
+                destino = "ANULADO";
             } else if ("PAGADO".equals(p.getEstado()) && p.getCobroId() != null) {
                 pagaYa.reembolsar(p.getCobroId());
-                repo.aplicarEstado(id, "REEMBOLSADO");
-                p.setEstado("REEMBOLSADO");
+                destino = "REEMBOLSADO";
             } else {
                 throw new ConflictoException("El pedido " + id + " ya está " + p.getEstado());
             }
+            bloqueo.aplicarEstado(destino);
+            bloqueo.confirmar();
+            return p;
+        } catch (ErrorPagaYa e) {
+            throw traducir(e);
+        }
+    }
+
+    /**
+     * Cancelación del cliente por su propio pedido: NUNCA reembolsa. Solo
+     * PENDIENTE y con la propiedad verificada antes de tocar PagaYa.
+     */
+    public Pedido cancelarPendiente(long id, String telefonoAutenticado) {
+        if (telefonoAutenticado == null) {
+            throw new NoAutorizadoException("Necesitas iniciar sesión para cancelar tu pedido");
+        }
+        try (BloqueoPedido bloqueo = repo.bloquear(id)) {
+            Pedido p = bloqueo.pedido();
+            if (!telefonoAutenticado.equals(p.getTelefono())) {
+                throw new ApiException(403, "Solo el administrador puede cancelar pedidos de otros clientes", null);
+            }
+            sincronizar(bloqueo, p);
+            if (!"PENDIENTE".equals(p.getEstado())) {
+                throw new ConflictoException("Tu pedido ya está " + p.getEstado()
+                        + ". Los reembolsos de pedidos pagados solo los hace el administrador.");
+            }
+            if (p.getCobroId() != null) pagaYa.anularCobro(p.getCobroId());
+            bloqueo.aplicarEstado("ANULADO");
+            bloqueo.confirmar();
             return p;
         } catch (ErrorPagaYa e) {
             throw traducir(e);
@@ -125,10 +158,20 @@ public class PedidoService {
 
     /** Traduce el estado del cobro en PagaYa al estado del pedido en nuestra base. */
     private void sincronizar(Pedido p) throws ErrorPagaYa {
+        if (p.getCobroId() == null) return;
         String estadoCobro = (String) pagaYa.consultarCobro(p.getCobroId()).get("estado");
         if (estadoCobro != null && !estadoCobro.equals(p.getEstado())
                 && repo.aplicarEstado(p.getId(), estadoCobro)) {
             p.setEstado(estadoCobro);
+        }
+    }
+
+    /** Misma sincronización, pero reutilizando la fila ya bloqueada (sin deadlock). */
+    private void sincronizar(BloqueoPedido bloqueo, Pedido p) throws ErrorPagaYa {
+        if (p.getCobroId() == null) return;
+        String estadoCobro = (String) pagaYa.consultarCobro(p.getCobroId()).get("estado");
+        if (estadoCobro != null && !estadoCobro.equals(p.getEstado())) {
+            bloqueo.aplicarEstado(estadoCobro);
         }
     }
 

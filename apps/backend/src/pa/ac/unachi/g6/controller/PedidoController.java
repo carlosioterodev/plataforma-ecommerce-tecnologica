@@ -2,19 +2,24 @@ package pa.ac.unachi.g6.controller;
 
 import pa.ac.unachi.g6.exception.ApiException;
 import pa.ac.unachi.g6.exception.DatosInvalidosException;
+import pa.ac.unachi.g6.exception.NoAutorizadoException;
 import pa.ac.unachi.g6.http.AdminSesion;
 import pa.ac.unachi.g6.http.ManejadorBase;
 import pa.ac.unachi.g6.http.Peticion;
 import pa.ac.unachi.g6.http.Respuesta;
 import pa.ac.unachi.g6.http.Validador;
 import pa.ac.unachi.g6.integracion.PagaYaCliente;
+import pa.ac.unachi.g6.model.Cliente;
 import pa.ac.unachi.g6.model.ItemPedido;
 import pa.ac.unachi.g6.model.Pedido;
 import pa.ac.unachi.g6.repository.InventarioRepository;
+import pa.ac.unachi.g6.service.ClienteService;
 import pa.ac.unachi.g6.service.PedidoService;
+import pa.ac.unachi.g6.util.IdempotenciaPedidos;
 import pa.ac.unachi.g6.util.Json;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -26,6 +31,8 @@ import java.util.Map;
  *   GET  /api/productos          catálogo con disponible y alerta de stock bajo
  *   POST /api/pedidos            cuerpo {telefono, nombre, descripcion, referencia,
  *                                monto, detalle, items:[{id,cantidad}]}
+ *                                cabecera opcional Idempotency-Key: un doble clic
+ *                                devuelve el pedido ya creado, sin otro cobro
  *                                -> 201 {id, estado:"PENDIENTE"} · errores 400/422/503
  *   GET  /api/pedidos/{id}       -> 200 {id, estado, monto}
  *                                estado ∈ PENDIENTE | PAGADO | RECHAZADO | ANULADO | VENCIDO | REEMBOLSADO
@@ -33,7 +40,10 @@ import java.util.Map;
  * Rutas adicionales de apoyo:
  *   GET  /api/salud              estado del backend y de la conexión con PagaYa
  *   GET  /api/pedidos            últimos 100 pedidos (SOLO admin del CRM)
- *   POST /api/pedidos/{id}/cancelar   anular (pendiente) o reembolsar (pagado)
+ *   POST /api/pedidos/{id}/cancelar
+ *                                admin: anula pendientes o reembolsa pagados;
+ *                                cliente autenticado ({telefono, pin}): solo
+ *                                anula SUS pedidos PENDIENTE (nunca reembolsa)
  */
 public class PedidoController extends ManejadorBase {
 
@@ -41,13 +51,18 @@ public class PedidoController extends ManejadorBase {
     private final InventarioRepository inventario;
     private final PagaYaCliente pagaYa;
     private final AdminSesion sesiones;
+    private final ClienteService clientes;
+    private final IdempotenciaPedidos idempotencia = new IdempotenciaPedidos();
 
     public PedidoController(PedidoService servicio, InventarioRepository inventario,
-                            PagaYaCliente pagaYa, AdminSesion sesiones) {
+                            PagaYaCliente pagaYa, AdminSesion sesiones, ClienteService clientes,
+                            Collection<String> origenesPermitidos) {
+        super(origenesPermitidos);
         this.servicio = servicio;
         this.inventario = inventario;
         this.pagaYa = pagaYa;
         this.sesiones = sesiones;
+        this.clientes = clientes;
     }
 
     @Override
@@ -84,7 +99,9 @@ public class PedidoController extends ManejadorBase {
         }
         if (s.size() == 3 && m.equals("GET")) return Respuesta.ok(servicio.obtener(idDeRuta(s.get(2))).aMapa());
         if (s.size() == 4 && s.get(3).equals("cancelar") && m.equals("POST")) {
-            return Respuesta.ok(servicio.cancelar(idDeRuta(s.get(2))).aMapa());
+            long id = idDeRuta(s.get(2));
+            if (sesiones.esAdmin(p)) return Respuesta.ok(servicio.cancelar(id).aMapa());
+            return cancelarComoCliente(p, id);
         }
         return s.size() <= 4 ? metodoNoPermitido(p) : rutaNoEncontrada(p);
     }
@@ -94,6 +111,27 @@ public class PedidoController extends ManejadorBase {
         if (!sesiones.esAdmin(p)) {
             throw new ApiException(401, "Sesión de administrador requerida", null);
         }
+    }
+
+    /**
+     * Sin cookie de admin, el cliente demuestra quién es con su teléfono y PIN.
+     * El PIN viaja al servidor, se comprueba contra el hash PBKDF2 y no se guarda.
+     * El servicio vuelve a comprobar la propiedad sobre la fila bloqueada.
+     */
+    private Respuesta cancelarComoCliente(Peticion p, long id) {
+        Map<String, Object> json = p.cuerpoJson();
+        Object telefono = json.get("telefono");
+        Object pin = json.get("pin");
+        if (!(telefono instanceof String) || !(pin instanceof String)) {
+            throw new DatosInvalidosException("Para cancelar tu pedido envía {telefono, pin}", null);
+        }
+        Cliente cliente;
+        try {
+            cliente = clientes.ingresar((String) telefono, (String) pin);
+        } catch (NoAutorizadoException e) {
+            throw new ApiException(401, "Credenciales G6 incorrectas", null);
+        }
+        return Respuesta.ok(servicio.cancelarPendiente(id, cliente.getTelefono()).aMapa());
     }
 
     /** POST /api/pedidos: valida el contrato y delega en el servicio. */
@@ -111,7 +149,28 @@ public class PedidoController extends ManejadorBase {
 
         Validador.validarTopeMonto(monto);               // regla del contrato: tope B/. 500 (422)
 
-        Pedido pedido = servicio.crear(telefono, nombre, descripcion, referencia, monto, detalle, items);
+        // Doble clic: la misma clave devuelve el pedido ya creado en vez de
+        // reservar stock y crear un segundo cobro en PagaYa.
+        String claveHttp = p.cabecera("Idempotency-Key");
+        String clave = claveHttp == null || claveHttp.isEmpty() || claveHttp.length() > 200
+                ? null : telefono + "|" + claveHttp;
+        if (clave != null) {
+            Pedido previo = idempotencia.reutilizar(clave);
+            if (previo != null) return creado(p, previo);
+            if (!idempotencia.iniciar(clave)) return creado(p, idempotencia.reutilizar(clave));
+        }
+
+        try {
+            Pedido pedido = servicio.crear(telefono, nombre, descripcion, referencia, monto, detalle, items);
+            if (clave != null) idempotencia.completar(clave, pedido);
+            return creado(p, pedido);
+        } catch (RuntimeException e) {
+            if (clave != null) idempotencia.fallar(clave, e);
+            throw e;
+        }
+    }
+
+    private Respuesta creado(Peticion p, Pedido pedido) {
         return Respuesta.creado(pedido.aMapaCreacion(), p.urlBase() + "/api/pedidos/" + pedido.getId());
     }
 

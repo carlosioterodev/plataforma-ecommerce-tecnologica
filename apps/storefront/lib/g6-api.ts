@@ -76,18 +76,24 @@ export async function iniciarSesion(datos: { telefono: string; pin: string }): P
   return leerJson<ClienteSesion>(respuesta)
 }
 
-export async function crearPedido(datos: {
-  telefono: string
-  nombre: string
-  descripcion: string
-  referencia: string
-  monto: number
-  detalle: string
-  items: Array<{ id: number; cantidad: number }>
-}): Promise<PedidoCreado> {
+export async function crearPedido(
+  datos: {
+    telefono: string
+    nombre: string
+    descripcion: string
+    referencia: string
+    monto: number
+    detalle: string
+    items: Array<{ id: number; cantidad: number }>
+  },
+  idempotencyKey?: string,
+): Promise<PedidoCreado> {
   const respuesta = await fetch(urlApi('/api/pedidos'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+    },
     body: JSON.stringify(datos),
   })
   return leerJson<PedidoCreado>(respuesta)
@@ -98,7 +104,19 @@ export async function consultarPedido(id: number): Promise<EstadoPedido> {
   return leerJson<EstadoPedido>(respuesta)
 }
 
-export async function cancelarPedido(id: number): Promise<void> {
-  const respuesta = await fetch(urlApi(`/api/pedidos/${encodeURIComponent(String(id))}/cancelar`), { method: 'POST' })
+/**
+ * El cliente solo puede anular SUS pedidos PENDIENTES. El PIN se envía una sola
+ * vez para demostrar la propiedad: nunca se guarda en el navegador. Los
+ * reembolsos de pedidos ya pagados son exclusivos del panel de administración.
+ */
+export async function cancelarPedido(
+  id: number,
+  credenciales: { telefono: string; pin: string },
+): Promise<void> {
+  const respuesta = await fetch(urlApi(`/api/pedidos/${encodeURIComponent(String(id))}/cancelar`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(credenciales),
+  })
   await leerJson<unknown>(respuesta)
 }

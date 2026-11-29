@@ -10,13 +10,14 @@ import pa.ac.unachi.g6.model.Cliente;
 import pa.ac.unachi.g6.service.ClienteService;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Registro de clientes de G6 TechStore: la página web da de alta al cliente
- * con nombre, teléfono y PIN. El PIN viaja al SERVIDOR y se guarda hasheado;
- * la respuesta NUNCA lo devuelve.
+ * Registro de clientes de G6 TechStore: SOLO el administrador da de alta al
+ * cliente con nombre, teléfono y PIN. El PIN viaja al SERVIDOR y se guarda
+ * hasheado; la respuesta NUNCA lo devuelve.
  *
  * Contrato:
  *   POST /api/clientes            {nombre, telefono, pin} -> 201 {telefono, nombre, creadoEn}
@@ -24,8 +25,8 @@ import java.util.Map;
  *   GET  /api/clientes/{telefono} -> 200 cliente sin credenciales (SOLO admin)
  *   GET  /api/clientes            -> 200 últimos 100 clientes (SOLO admin)
  *
- * Los listados administrativos exigen la cookie de sesión del CRM; el registro
- * y el login de clientes siguen siendo públicos para la tienda.
+ * El alta y los listados exigen la cookie de sesión del CRM; el login de
+ * clientes sigue siendo público para la tienda.
  *
  * Errores: 400 formato, 401 PIN/teléfono incorrectos o sin sesión admin, 409 teléfono repetido,
  * 404 cliente inexistente, 503 base de datos no disponible.
@@ -35,7 +36,9 @@ public class ClienteController extends ManejadorBase {
     private final ClienteService servicio;
     private final AdminSesion sesiones;
 
-    public ClienteController(ClienteService servicio, AdminSesion sesiones) {
+    public ClienteController(ClienteService servicio, AdminSesion sesiones,
+                             Collection<String> origenesPermitidos) {
+        super(origenesPermitidos);
         this.servicio = servicio;
         this.sesiones = sesiones;
     }
@@ -46,7 +49,10 @@ public class ClienteController extends ManejadorBase {
         String m = p.getMetodo();
         if (s.size() < 2) return rutaNoEncontrada(p);
 
-        if (s.size() == 2 && m.equals("POST")) return registrar(p);
+        if (s.size() == 2 && m.equals("POST")) {
+            exigirAdmin(p);
+            return registrar(p);
+        }
         if (s.size() == 2 && m.equals("GET")) {
             exigirAdmin(p);
             List<Map<String, Object>> lista = new ArrayList<Map<String, Object>>();

@@ -1,6 +1,7 @@
 package pa.ac.unachi.g6.http;
 
 import com.sun.net.httpserver.HttpExchange;
+import pa.ac.unachi.g6.exception.ApiException;
 import pa.ac.unachi.g6.exception.DatosInvalidosException;
 import pa.ac.unachi.g6.util.Json;
 
@@ -23,6 +24,9 @@ import java.util.Map;
  *   cuerpoJson()  el cuerpo convertido en Map
  */
 public class Peticion {
+
+    /** Límite duro del cuerpo JSON para evitar peticiones enormes (413). */
+    private static final int LIMITE_CUERPO = 64 * 1024;
 
     private final HttpExchange intercambio;
     private final String metodo;
@@ -93,8 +97,13 @@ public class Peticion {
         try (InputStream in = intercambio.getRequestBody()) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buffer = new byte[4096];
+            int total = 0;
             int n;
             while ((n = in.read(buffer)) != -1) {
+                total += n;
+                if (total > LIMITE_CUERPO) {
+                    throw new ApiException(413, "El cuerpo de la petición supera el límite de 64 KB", null);
+                }
                 out.write(buffer, 0, n);
             }
             return new String(out.toByteArray(), "UTF-8");

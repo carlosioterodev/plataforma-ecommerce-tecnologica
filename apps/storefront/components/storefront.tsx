@@ -177,6 +177,8 @@ export function Storefront() {
 
   const [pago, setPago] = useState<{ id: number; monto: number; detalle: string; fase: FasePago; mensaje: string } | null>(null)
   const sondeoRef = useRef(0)
+  const [pinCancelar, setPinCancelar] = useState('')
+  const idempotenciaRef = useRef<string | null>(null)
 
   function detenerSondeo() {
     sondeoRef.current += 1
@@ -392,6 +394,14 @@ export function Storefront() {
 
     setCheckingOut(true)
     const detalle = descripcionPago(cart)
+    // Una clave por intento de checkout: un doble clic reutiliza el pedido
+    // creado en vez de generar un segundo cobro y reservar stock dos veces.
+    if (!idempotenciaRef.current) {
+      idempotenciaRef.current = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `g6-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    }
+    const claveIdem = idempotenciaRef.current
     try {
       const pedido = await crearPedido({
         telefono: cliente.telefono,
@@ -401,16 +411,19 @@ export function Storefront() {
         monto: Number(subtotal.toFixed(2)),
         detalle,
         items: cart.map(({ product, quantity }) => ({ id: product.id, cantidad: quantity })),
-      })
+      }, claveIdem)
+      idempotenciaRef.current = null
       cartDialogRef.current?.close()
       setCartOpen(false)
       const token = sondeoRef.current + 1
       sondeoRef.current = token
       setPago({ id: pedido.id, monto: subtotal, detalle, fase: 'esperando', mensaje: 'Esperando la aprobación en tu billetera PagaYa…' })
+      setPinCancelar('')
       // El servidor ya apartó el stock: refrescamos el catálogo para mostrarlo.
       void cargarProductos()
       void sondearPedido(pedido.id, token)
     } catch (error) {
+      idempotenciaRef.current = null
       setCheckoutError(error instanceof Error ? error.message : 'No pudimos crear el cobro. Intenta de nuevo.')
     } finally {
       setCheckingOut(false)
@@ -418,11 +431,16 @@ export function Storefront() {
   }
 
   async function cancelarCobro() {
-    if (!pago) return
+    if (!pago || !cliente) return
+    if (!/^[0-9]{4,8}$/.test(pinCancelar)) {
+      setPago((actual) => actual ? { ...actual, mensaje: 'Escribe tu PIN G6 para confirmar la cancelación.' } : actual)
+      return
+    }
     const id = pago.id
     detenerSondeo()
     try {
-      await cancelarPedido(id)
+      await cancelarPedido(id, { telefono: cliente.telefono, pin: pinCancelar })
+      setPinCancelar('')
       setPago((actual) => actual ? { ...actual, fase: 'cancelado', mensaje: 'Cobro cancelado. El stock fue liberado.' } : actual)
       void cargarProductos()
     } catch (error) {
@@ -639,7 +657,13 @@ export function Storefront() {
             <p>{pago.mensaje}</p>
           </div>
           <div className="payment-actions">
-            {pago.fase === 'esperando' && <button className="button-secondary" onClick={() => void cancelarCobro()}>Cancelar cobro</button>}
+            {pago.fase === 'esperando' && <>
+              <label className="form-field pago-pin"><span>PIN G6 para cancelar</span>
+                <input id="campoPinCancelar" value={pinCancelar} onChange={(evento) => setPinCancelar(evento.target.value)}
+                  type="password" inputMode="numeric" pattern="[0-9]{4,8}" autoComplete="current-password" placeholder="Tu PIN" />
+              </label>
+              <button className="button-secondary" onClick={() => void cancelarCobro()}>Cancelar cobro</button>
+            </>}
             {pago.fase !== 'esperando' && <button className="checkout-button" onClick={cerrarPago}>Cerrar</button>}
           </div>
         </div>

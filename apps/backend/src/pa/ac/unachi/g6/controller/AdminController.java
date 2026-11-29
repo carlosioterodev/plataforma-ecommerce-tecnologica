@@ -11,11 +11,11 @@ import pa.ac.unachi.g6.repository.ClienteRepository;
 import pa.ac.unachi.g6.repository.InventarioRepository;
 import pa.ac.unachi.g6.repository.PedidoRepository;
 import pa.ac.unachi.g6.util.Json;
+import pa.ac.unachi.g6.util.Pbkdf2;
 
 import java.math.BigDecimal;
-import java.nio.charset.Charset;
-import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -40,7 +40,9 @@ public class AdminController extends ManejadorBase {
     private final AdminSesion sesiones;
 
     public AdminController(PedidoRepository pedidos, ClienteRepository clientes,
-                           InventarioRepository inventario, String pin, AdminSesion sesiones) {
+                           InventarioRepository inventario, String pin, AdminSesion sesiones,
+                           Collection<String> origenesPermitidos) {
+        super(origenesPermitidos);
         this.pedidos = pedidos;
         this.clientes = clientes;
         this.inventario = inventario;
@@ -72,7 +74,7 @@ public class AdminController extends ManejadorBase {
         }
         Object valor = p.cuerpoJson().get("pin");
         String enviado = valor instanceof String ? (String) valor : "";
-        if (!mismoPin(enviado, pin)) {
+        if (!Pbkdf2.verificarAdmin(enviado, pin)) {
             throw new ApiException(401, "PIN de administrador incorrecto", null);
         }
         String token = sesiones.crear();
@@ -139,16 +141,6 @@ public class AdminController extends ManejadorBase {
 
         return Respuesta.ok(Json.mapa("resumen", resumen, "pedidos", listaPedidos,
                 "clientes", listaClientes, "productos", listaProductos));
-    }
-
-    /** Comparación a prueba de tiempo: el PIN nunca se escribe en logs ni se devuelve. */
-    private static boolean mismoPin(String enviado, String esperado) {
-        try {
-            Charset utf8 = Charset.forName("UTF-8");
-            return MessageDigest.isEqual(enviado.getBytes(utf8), esperado.getBytes(utf8));
-        } catch (RuntimeException e) {
-            return false;
-        }
     }
 
     /** SameSite + HttpOnly; Secure solo detrás de HTTPS (ngrok). */

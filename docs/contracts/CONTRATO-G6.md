@@ -17,33 +17,73 @@ Desde el móvil se usa la misma URL que cargó la página (`API_BASE = ''`: IP d
 Todas las respuestas son JSON UTF-8. Las peticiones con cuerpo usan `Content-Type: application/json`.
 Nuestra API **no** exige `X-Api-Key`: la autenticación es responsabilidad de PagaYa.
 
+### Perímetro HTTP y límites
+
+- CORS: solo los orígenes de `cors.origenes` en `tienda-g6.properties` y el mismo
+  origen de la petición. Se envía `Vary: Origin`; un origen ajeno **no** recibe
+  `Access-Control-Allow-Origin`.
+- Toda respuesta `/api/*` lleva `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` y
+  `Cache-Control: no-store`. Los archivos estáticos llevan las tres primeras.
+- Cuerpo máximo 64 KB: si se excede, `413 Payload Too Large`.
+- JSON anidado máximo 20 niveles: si se excede, `400` con detalle
+  `Profundidad JSON máxima excedida (20)`.
+- Límite por IP con ventana deslizante de 60 segundos (cabecera
+  `X-Forwarded-For` si hay proxy/ngrok): **5** peticiones/minuto en las rutas
+  `*/login` y **60** peticiones/minuto en el resto. Al excederlo, `429 Too Many
+  Requests` con `Retry-After` en segundos. El cupo se comparte entre
+  `/api/admin/login` y `/api/clientes/login`.
+
 | Método | Ruta | Datos que recibe | Respuesta de éxito | Errores propios |
 | --- | --- | --- | --- | --- |
 | GET | `/api/salud` | — | `200 {"estado":"OK","servicio":"G6 TechStore","pagaYa":"OK\|SIN CONEXIÓN"}` | — |
 | GET | `/api/productos` | — | `200` lista de 18 productos con `id, nombre, marca, precio, stock (disponible), stockTotal, reservado, stockBajo, umbralAlerta, rating, categoria, tipo` | `503` inventario no responde |
-| POST | `/api/pedidos` | `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}` | `201 {"id":9,"estado":"PENDIENTE","monto":219.00,"cobroPagaYa":12,"venceEn":"...","referencia":"G6-..."}` + cabecera `Location` | `400` datos; `409` conflicto; `422` stock insuficiente, teléfono sin PagaYa o tope B/. 500 excedido; `503` PagaYa/base no responde |
-| GET | `/api/pedidos/{id}` | — | `200 {"id":9,"estado":"PAGADO\|PENDIENTE\|RECHAZADO\|ANULADO\|VENCIDO\|REEMBOLSADO","monto":219.00,...}`; si está `PENDIENTE`, consulta a PagaYa antes de responder | `404` pedido inexistente; `503` PagaYa no responde (se devuelve el pedido tal cual y se reintenta) |
-| GET | `/api/pedidos` | cookie `g6_admin` | `200` últimos 100 pedidos (CRM, solo lectura) | `401` sin sesión admin; `503` |
-| POST | `/api/pedidos/{id}/cancelar` | — | `200` pedido `ANULADO` (si estaba pendiente) o `REEMBOLSADO` (si estaba pagado), con stock devuelto | `404` inexistente; `409` ya cerrado; `503` |
+| POST | `/api/pedidos` | `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}` + cabecera opcional `Idempotency-Key` | `201 {"id":9,"estado":"PENDIENTE","monto":219.00,"cobroPagaYa":12,"venceEn":"...","referencia":"G6-..."}` + cabecera `Location` | `400` datos; `409` conflicto o pedido en curso con la misma clave; `413` cuerpo >64 KB; `422` stock insuficiente, teléfono sin PagaYa o tope B/. 500 excedido; `429`; `503` PagaYa/base no responde |
+| GET | `/api/pedidos/{id}` | — | `200 {"id":9,"estado":"PAGADO\|PENDIENTE\|RECHAZADO\|ANULADO\|VENCIDO\|REEMBOLSADO","monto":219.00,...}`; si está `PENDIENTE`, consulta a PagaYa antes de responder | `404` pedido inexistente; `429`; `503` PagaYa no responde (se devuelve el pedido tal cual y se reintenta) |
+| GET | `/api/pedidos` | cookie `g6_admin` | `200` últimos 100 pedidos (CRM, solo lectura) | `401` sin sesión admin; `429`; `503` |
+| POST | `/api/pedidos/{id}/cancelar` | **admin:** cookie `g6_admin` · **cliente:** `{telefono, pin}` | **admin:** `200` pedido `ANULADO` (pendiente) o `REEMBOLSADO` (pagado), con stock devuelto. **cliente:** `200` pedido propio `ANULADO`, solo si estaba `PENDIENTE` | `400` faltan credenciales del cliente; `401` credenciales incorrectas; `403` pedido de otro cliente; `404` inexistente; `409` cerrado o pagado (reembolso solo admin); `429`; `503` |
+
+**Idempotencia del checkout.** Si el navegador envía `Idempotency-Key`, el
+servidor la guarda en memoria (clave = teléfono + valor de la cabecera, TTL de
+10 minutos). Un doble clic con la misma clave devuelve el **mismo** pedido y
+cabecera `Location`, sin reservar stock ni crear otro cobro. Si el primer intento
+falla, la clave se libera y se puede reintentar. Es complementaria a la
+`Idempotency-Key: g6-{referencia}` que G6 envía a PagaYa.
+
+**Cancelación.** Antes de anular o reembolsar, el repositorio ejecuta
+`SELECT ... FOR UPDATE` sobre la fila del pedido y mantiene la transacción
+abierta durante la llamada a PagaYa; un segundo intento concurrente espera y ve
+el estado ya cambiado, por lo que no puede haber doble reembolso. El PIN del
+cliente se comprueba contra su hash PBKDF2 y el teléfono verificado se coteja con
+el del pedido bloqueado. Un pedido `PAGADO` **nunca** se reembolsa desde la tienda:
+solo desde el CRM con la cookie de administrador.
 
 ### Registro de clientes de la tienda
 
 | Método | Ruta | Cuerpo | Respuesta de éxito | Errores propios |
 | --- | --- | --- | --- | --- |
-| POST | `/api/clientes` | `{nombre, telefono, pin}` | `201 {telefono, nombre, creadoEn}` + `Location` | `400` formato (PIN de 4 dígitos); `409` teléfono repetido; `503` BD |
-| POST | `/api/clientes/login` | `{telefono, pin}` | `200` cliente sin credenciales | `400` formato; `401` teléfono o PIN incorrectos |
-| GET | `/api/clientes/{telefono}` | cookie `g6_admin` | `200` cliente sin credenciales (CRM) | `401` sin sesión admin; `404` inexistente; `503` |
-| GET | `/api/clientes` | cookie `g6_admin` | `200` últimos 100 clientes (CRM) | `401` sin sesión admin; `503` |
+| POST | `/api/clientes` | cookie `g6_admin` + `{nombre, telefono, pin}` | `201 {telefono, nombre, creadoEn}` + `Location` | `400` formato (PIN de 4 dígitos); `401` sin sesión admin; `409` teléfono repetido; `429`; `503` BD |
+| POST | `/api/clientes/login` | `{telefono, pin}` | `200` cliente sin credenciales | `400` formato; `401` teléfono o PIN incorrectos; `429` tras 5 intentos/minuto |
+| GET | `/api/clientes/{telefono}` | cookie `g6_admin` | `200` cliente sin credenciales (CRM) | `401` sin sesión admin; `404` inexistente; `429`; `503` |
+| GET | `/api/clientes` | cookie `g6_admin` | `200` últimos 100 clientes (CRM) | `401` sin sesión admin; `429`; `503` |
 
-El PIN se guarda como hash **PBKDF2** con sal aleatoria de 16 bytes (tabla `cliente`);
-no se almacena ni se devuelve en claro, y el navegador solo recuerda nombre y teléfono.
+El alta de clientes **solo la hace el administrador**. El kit siembra la cuenta
+de prueba (`60000001` / `Ana Perez`) directamente por SQL en
+`scripts/arrancar-todo.sh reset`, sin llamar a esta ruta.
+
+El PIN se guarda como hash **PBKDF2-HMAC-SHA256** con sal aleatoria de 16 bytes
+y **120000 iteraciones** (tabla `cliente`); los hashes antiguos de 60000
+iteraciones siguen válidos y se migran solos al primer ingreso correcto. No se
+almacena ni se devuelve en claro, y el navegador solo recuerda nombre y teléfono.
+El PIN se vuelve a pedir al cancelar un cobro para autorizar la operación.
 El alta de usuarios de la **billetera PagaYa** sigue siendo administrativa
 (`POST /api/admin/usuarios`, cabecera `X-Admin-Key` del docente).
 
 En la web, «Iniciar sesión» vive en la **cabecera**, visible sin abrir el
 carrito; las cuentas las crea el administrador y el modal solo valida teléfono y PIN.
 El checkout solo permite pagar si hay una cuenta activa (`g6Cliente` en
-`localStorage`); si no la hay, muestra un aviso y abre el modal.
+`localStorage`); si no la hay, muestra un aviso y abre el modal. El modal de cobro
+pide de nuevo el PIN para autorizar «Cancelar cobro»: el navegador nunca lo guarda.
 
 ### CRM de solo lectura (`/admin/`)
 
@@ -52,10 +92,17 @@ La autenticación es **del servidor**: el PIN se compara con `admin.pin` (proper
 ignorado por Git) y la respuesta fija una cookie opaca `g6_admin` con `HttpOnly`,
 `SameSite=Strict` y 8 horas de validez. El navegador no guarda el PIN ni el token.
 
+`admin.pin` admite el PIN en texto plano (compatibilidad con entregas anteriores)
+o un hash `pbkdf2$<iteraciones>$<saltHex>$<hashHex>` calculado con
+`pa.ac.unachi.g6.util.Pbkdf2` (120000 iteraciones, sal de 16 bytes). Para generarlo:
+`cd apps/backend && java -cp tienda-g6.jar pa.ac.unachi.g6.util.Pbkdf2`, escribiendo
+el PIN por stdin para que no quede en el historial de la consola. El login del CRM
+está limitado a 5 intentos por minuto e IP (429 + `Retry-After`).
+
 | Método | Ruta | Cuerpo / cookie | Respuesta de éxito | Errores |
 | --- | --- | --- | --- | --- |
 | GET | `/api/admin/sesion` | — | `200 {"autenticado":true\|false}` | — |
-| POST | `/api/admin/login` | `{pin}` | `200 {"autenticado":true}` + `Set-Cookie: g6_admin=<token>; HttpOnly; SameSite=Strict; Max-Age=28800` | `401` PIN incorrecto; `503` PIN no configurado |
+| POST | `/api/admin/login` | `{pin}` | `200 {"autenticado":true}` + `Set-Cookie: g6_admin=<token>; HttpOnly; SameSite=Strict; Max-Age=28800` | `401` PIN incorrecto; `429` tras 5 intentos/minuto; `503` PIN no configurado |
 | POST | `/api/admin/logout` | cookie `g6_admin` | `200 {"autenticado":false}` + cookie expirada | — |
 | GET | `/api/admin/datos` | cookie `g6_admin` | `200 {resumen, pedidos, clientes, productos}` | `401` sin sesión |
 
@@ -113,4 +160,6 @@ ni datos de cuentas ajenas.
 
 `Idempotency-Key = "g6-" + referencia`. Si el navegador reintenta el checkout o se cae la
 conexión después de crear el cobro, PagaYa devuelve el **mismo** cobro (`200`, mismo `id`)
-en vez de cobrar dos veces.
+en vez de cobrar dos veces. Además, la API propia acepta la cabecera opcional
+`Idempotency-Key` en `POST /api/pedidos` para no crear dos pedidos locales con un
+doble clic (detalles en la sección A).

@@ -21,9 +21,12 @@ apps/backend/
 │   ├── controller/PedidoController   Rutas API propias (contrato del frontend)
 │   ├── controller/ClienteController  Registro e ingreso de clientes de la tienda
 │   ├── controller/AdminController    CRM de solo lectura (/api/admin)
+│   ├── http/ManejadorBase.java       CORS, cabeceras, límite por IP (429)
 │   ├── http/AdminSesion.java         Sesiones opacas con cookie HttpOnly
 │   ├── service/PedidoService         Reglas propias (stock) + coordinación del pago
-│   ├── service/ClienteService        PIN hasheado con PBKDF2 + sal
+│   ├── service/ClienteService        PIN PBKDF2 (120000 iteraciones) + sal
+│   ├── util/Pbkdf2.java              Hash compartido (clientes y admin.pin)
+│   ├── util/IdempotenciaPedidos.java Caché TTL de Idempotency-Key del checkout
 │   ├── integracion/PagaYaCliente     ÚNICA clase que habla con PagaYa
 │   ├── repository/PedidoRepository   JDBC sobre PostgreSQL (pedido + líneas + stock)
 │   ├── repository/InventarioRepository  Catálogo, validación de stock y alertas
@@ -75,10 +78,10 @@ psql -h localhost -p 5433 -U pagaya -d tienda_g6 -f sql/02-inventario.sql
 | --- | --- | --- | --- | --- |
 | GET | `/api/salud` | Estado del backend y de la conexión con PagaYa | 200 | — |
 | GET | `/api/productos` | Catálogo real con `stock` disponible, `reservado` y `stockBajo` | 200 lista | 503 |
-| POST | `/api/pedidos` | Crear pedido + cobro `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}` | 201 `{id, estado:"PENDIENTE"}` | 400, 422, 503 |
-| GET | `/api/pedidos/{id}` | Consultar pedido (verifica el pago en PagaYa) | 200 `{id, estado, monto}` | 404 |
-| GET | `/api/pedidos` | Últimos 100 pedidos (CRM; requiere cookie `g6_admin`) | 200 | 401, 503 |
-| POST | `/api/pedidos/{id}/cancelar` | Anular (pendiente) o reembolsar (pagado) | 200 | 404, 409, 503 |
+| POST | `/api/pedidos` | Crear pedido + cobro `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}`; cabecera opcional `Idempotency-Key` | 201 `{id, estado:"PENDIENTE"}` | 400, 409, 413, 422, 429, 503 |
+| GET | `/api/pedidos/{id}` | Consultar pedido (verifica el pago en PagaYa) | 200 `{id, estado, monto}` | 404, 429 |
+| GET | `/api/pedidos` | Últimos 100 pedidos (CRM; requiere cookie `g6_admin`) | 200 | 401, 429, 503 |
+| POST | `/api/pedidos/{id}/cancelar` | Admin: anula pendientes o reembolsa pagados. Cliente con `{telefono, pin}`: solo anula SU pedido `PENDIENTE` | 200 | 400, 401, 403, 404, 409, 429, 503 |
 
 ### CRM de solo lectura
 
@@ -89,9 +92,21 @@ psql -h localhost -p 5433 -U pagaya -d tienda_g6 -f sql/02-inventario.sql
 | POST | `/api/admin/logout` | Invalida la sesión | 200 + cookie expirada | — |
 | GET | `/api/admin/datos` | `{resumen, pedidos, clientes, productos}` | 200 | 401 |
 
-`GET /api/clientes` y `GET /api/clientes/{telefono}` también requieren la cookie;
-el registro y login de clientes, el polling de pedidos y el catálogo siguen públicos.
-El PIN se compara solo en el servidor y nunca se guarda en el navegador.
+`POST /api/clientes`, `GET /api/clientes` y `GET /api/clientes/{telefono}` requieren
+la cookie; el login de clientes, el polling de pedidos y el catálogo siguen públicos.
+El alta de prueba de `scripts/arrancar-todo.sh reset` se hace por SQL. El PIN se
+compara solo en el servidor y nunca se guarda en el navegador.
+
+Los orígenes CORS se configuran en `cors.origenes` (separados por coma). Si no se
+define, se permite `http://localhost:8085` y el mismo origen de cada petición;
+`/api/*` siempre envía cabeceras de seguridad y `Cache-Control: no-store`. El
+cuerpo se limita a 64 KB (413) y el JSON a 20 niveles (400).
+
+Límite por IP (ventana deslizante de 60 s, usa `X-Forwarded-For` si hay proxy):
+5 peticiones/min en `*/login` y 60/min en el resto; al excederlo se responde
+`429` con `Retry-After`. `admin.pin` acepta texto plano o un hash
+`pbkdf2$120000$salt$hash` generado con
+`java -cp tienda-g6.jar pa.ac.unachi.g6.util.Pbkdf2`.
 
 El formato único de error es el mismo del contrato de PagaYa
 (`{timestamp, status, error, mensaje, ruta, detalles}`).

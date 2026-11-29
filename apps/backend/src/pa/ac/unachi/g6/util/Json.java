@@ -19,8 +19,12 @@ import java.util.Map;
  */
 public final class Json {
 
+    /** Máximo de contenedores anidados ({@code {}} y {@code []}) permitidos. */
+    private static final int PROFUNDIDAD_MAXIMA = 20;
+
     private final String texto;
     private int pos;
+    private int profundidad;
 
     private Json(String texto) {
         this.texto = texto;
@@ -115,33 +119,47 @@ public final class Json {
     }
 
     private Map<String, Object> objeto() {
-        Map<String, Object> mapa = new LinkedHashMap<String, Object>();
-        pos++; // {
-        espacios();
-        if (siguiente('}')) return mapa;
-        while (true) {
-            espacios();
-            if (pos >= texto.length() || texto.charAt(pos) != '"') throw error("Se esperaba el nombre de un campo entre comillas");
-            String clave = cadena();
-            espacios();
-            if (!siguiente(':')) throw error("Se esperaba ':' después de \"" + clave + "\"");
-            mapa.put(clave, valor());
+        if (++profundidad > PROFUNDIDAD_MAXIMA) {
+            throw error("Profundidad JSON máxima excedida (" + PROFUNDIDAD_MAXIMA + ")");
+        }
+        try {
+            Map<String, Object> mapa = new LinkedHashMap<String, Object>();
+            pos++; // {
             espacios();
             if (siguiente('}')) return mapa;
-            if (!siguiente(',')) throw error("Se esperaba ',' o '}'");
+            while (true) {
+                espacios();
+                if (pos >= texto.length() || texto.charAt(pos) != '"') throw error("Se esperaba el nombre de un campo entre comillas");
+                String clave = cadena();
+                espacios();
+                if (!siguiente(':')) throw error("Se esperaba ':' después de \"" + clave + "\"");
+                mapa.put(clave, valor());
+                espacios();
+                if (siguiente('}')) return mapa;
+                if (!siguiente(',')) throw error("Se esperaba ',' o '}'");
+            }
+        } finally {
+            profundidad--;
         }
     }
 
     private List<Object> arreglo() {
-        List<Object> lista = new ArrayList<Object>();
-        pos++; // [
-        espacios();
-        if (siguiente(']')) return lista;
-        while (true) {
-            lista.add(valor());
+        if (++profundidad > PROFUNDIDAD_MAXIMA) {
+            throw error("Profundidad JSON máxima excedida (" + PROFUNDIDAD_MAXIMA + ")");
+        }
+        try {
+            List<Object> lista = new ArrayList<Object>();
+            pos++; // [
             espacios();
             if (siguiente(']')) return lista;
-            if (!siguiente(',')) throw error("Se esperaba ',' o ']'");
+            while (true) {
+                lista.add(valor());
+                espacios();
+                if (siguiente(']')) return lista;
+                if (!siguiente(',')) throw error("Se esperaba ',' o ']'");
+            }
+        } finally {
+            profundidad--;
         }
     }
 

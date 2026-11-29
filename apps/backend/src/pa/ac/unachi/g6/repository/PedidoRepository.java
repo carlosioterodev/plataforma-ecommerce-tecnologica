@@ -26,6 +26,9 @@ import java.util.List;
  */
 public class PedidoRepository {
 
+    private static final String COLUMNAS = "id, telefono, nombre, descripcion, referencia, monto, "
+            + "detalle, cobro_id, estado, creado_en, vence_en";
+
     private final String url;
     private final String usuario;
     private final String clave;
@@ -143,31 +146,9 @@ public class PedidoRepository {
         try {
             con = conectar();
             con.setAutoCommit(false);
-
-            String actual;
-            try (PreparedStatement ps = con.prepareStatement(
-                    "SELECT estado FROM pedido WHERE id = ? FOR UPDATE")) {
-                ps.setLong(1, pedidoId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    actual = rs.next() ? rs.getString("estado") : null;
-                }
-            }
-            if (actual == null) throw new NoEncontradoException("No existe el pedido " + pedidoId);
-            if (actual.equals(estadoNuevo) || !transicionValida(actual, estadoNuevo)) return false;
-
-            try (PreparedStatement ps = con.prepareStatement(
-                    "UPDATE pedido SET estado = ? WHERE id = ?")) {
-                ps.setString(1, estadoNuevo);
-                ps.setLong(2, pedidoId);
-                ps.executeUpdate();
-            }
-
-            List<ItemPedido> lineas = lineas(con, pedidoId);
-            for (ItemPedido item : lineas) {
-                moverStock(con, item, estadoNuevo);
-            }
-            con.commit();
-            return true;
+            boolean aplicado = aplicarEstado(con, pedidoId, estadoNuevo);
+            if (aplicado) con.commit(); else con.rollback();
+            return aplicado;
         } catch (SQLException e) {
             rollback(con);
             throw noDisponible(e);
@@ -177,6 +158,110 @@ public class PedidoRepository {
         } finally {
             cerrar(con);
         }
+    }
+
+    /**
+     * Abre una transacción y BLOQUEA la fila del pedido con SELECT ... FOR UPDATE.
+     * La transacción sigue abierta mientras el servicio llama a PagaYa: así un
+     * segundo intento de anular/reembolsar espera y ve el estado ya cambiado,
+     * en vez de disparar un segundo reembolso.
+     */
+    public BloqueoPedido bloquear(long pedidoId) {
+        Connection con = null;
+        try {
+            con = conectar();
+            con.setAutoCommit(false);
+            Pedido pedido;
+            try (PreparedStatement ps = con.prepareStatement(
+                    "SELECT " + COLUMNAS + " FROM pedido WHERE id = ? FOR UPDATE")) {
+                ps.setLong(1, pedidoId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    pedido = rs.next() ? mapear(rs) : null;
+                }
+            }
+            if (pedido == null) throw new NoEncontradoException("No existe el pedido " + pedidoId);
+            return new BloqueoPedido(con, pedido);
+        } catch (SQLException e) {
+            rollback(con);
+            cerrar(con);
+            throw noDisponible(e);
+        } catch (RuntimeException e) {
+            rollback(con);
+            cerrar(con);
+            throw e;
+        }
+    }
+
+    /** Transacción con la fila del pedido bloqueada. Cerrar SIEMPRE en finally. */
+    public final class BloqueoPedido implements AutoCloseable {
+
+        private final Connection con;
+        private final Pedido pedido;
+        private boolean cerrado;
+
+        private BloqueoPedido(Connection con, Pedido pedido) {
+            this.con = con;
+            this.pedido = pedido;
+        }
+
+        public Pedido pedido() {
+            return pedido;
+        }
+
+        /** Cambia el estado y ajusta el stock con LA MISMA conexión bloqueada. */
+        public boolean aplicarEstado(String estadoNuevo) {
+            boolean aplicado;
+            try {
+                aplicado = PedidoRepository.aplicarEstado(con, pedido.getId(), estadoNuevo);
+            } catch (SQLException e) {
+                throw noDisponible(e);
+            }
+            if (aplicado) pedido.setEstado(estadoNuevo);
+            return aplicado;
+        }
+
+        /** Confirma la transacción; el cierre posterior solo libera la conexión. */
+        public void confirmar() {
+            try {
+                con.commit();
+            } catch (SQLException e) {
+                throw noDisponible(e);
+            }
+        }
+
+        @Override
+        public void close() {
+            if (cerrado) return;
+            cerrado = true;
+            rollback(con);
+            cerrar(con);
+        }
+    }
+
+    /** Sin commit: los llama quien ya tiene la fila bloqueada en su conexión. */
+    private static boolean aplicarEstado(Connection con, long pedidoId, String estadoNuevo) throws SQLException {
+        String actual;
+        try (PreparedStatement ps = con.prepareStatement(
+                "SELECT estado FROM pedido WHERE id = ? FOR UPDATE")) {
+            ps.setLong(1, pedidoId);
+            try (ResultSet rs = ps.executeQuery()) {
+                actual = rs.next() ? rs.getString("estado") : null;
+            }
+        }
+        if (actual == null) throw new NoEncontradoException("No existe el pedido " + pedidoId);
+        if (actual.equals(estadoNuevo) || !transicionValida(actual, estadoNuevo)) return false;
+
+        try (PreparedStatement ps = con.prepareStatement(
+                "UPDATE pedido SET estado = ? WHERE id = ?")) {
+            ps.setString(1, estadoNuevo);
+            ps.setLong(2, pedidoId);
+            ps.executeUpdate();
+        }
+
+        for (ItemPedido item : lineas(con, pedidoId)) {
+            moverStock(con, item, estadoNuevo);
+        }
+        return true;
     }
 
     private static boolean transicionValida(String actual, String nuevo) {
@@ -238,8 +323,7 @@ public class PedidoRepository {
     }
 
     public Pedido buscar(long id) {
-        String sql = "SELECT id, telefono, nombre, descripcion, referencia, monto, detalle, cobro_id, estado, creado_en, vence_en "
-                + "FROM pedido WHERE id = ?";
+        String sql = "SELECT " + COLUMNAS + " FROM pedido WHERE id = ?";
         try (Connection con = conectar(); PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setLong(1, id);
             try (ResultSet rs = ps.executeQuery()) {
@@ -252,8 +336,7 @@ public class PedidoRepository {
 
     /** Pedidos más recientes primero (para el panel de ventas del grupo). */
     public List<Pedido> listar() {
-        String sql = "SELECT id, telefono, nombre, descripcion, referencia, monto, detalle, cobro_id, estado, creado_en, vence_en "
-                + "FROM pedido ORDER BY id DESC LIMIT 100";
+        String sql = "SELECT " + COLUMNAS + " FROM pedido ORDER BY id DESC LIMIT 100";
         List<Pedido> lista = new ArrayList<Pedido>();
         try (Connection con = conectar(); PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
             while (rs.next()) lista.add(mapear(rs));

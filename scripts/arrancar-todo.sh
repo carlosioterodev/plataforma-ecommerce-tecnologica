@@ -359,11 +359,11 @@ do_reset() {
   docker exec pagaya-db psql -U pagaya -d tienda_g6 -c \
     'TRUNCATE pedido RESTART IDENTITY CASCADE; TRUNCATE producto RESTART IDENTITY CASCADE; TRUNCATE cliente;' >/dev/null
   docker exec -i pagaya-db psql -U pagaya -d tienda_g6 -f - < "$BACKEND/sql/02-inventario.sql" >/dev/null
-  # El TRUNCATE también limpió clientes: recreamos la cuenta de prueba por la API
-  # (así el PIN vuelve a guardarse con hash PBKDF2 y el login sigue funcionando).
-  curl -fsS -X POST "http://localhost:${PUERTO:-8085}/api/clientes" \
-    -H 'Content-Type: application/json' \
-    -d '{"telefono":"60000001","nombre":"Ana Perez","pin":"1234"}' >/dev/null
+  # El TRUNCATE también limpió clientes: sembramos la cuenta de prueba por SQL
+  # (POST /api/clientes ya es solo de administrador). pin_hash = PBKDF2-HMAC-SHA256
+  # de "1234" con esta sal, 120000 iteraciones y 32 bytes, igual que ClienteService.
+  docker exec pagaya-db psql -U pagaya -d tienda_g6 -c \
+    "INSERT INTO cliente (telefono, nombre, pin_hash, salt) VALUES ('60000001', 'Ana Perez', 'a54b0c29c56dbd6c0a196aa4f530a814debb04a7777488fe9cda9873ab4f0cb7', '0f1e2d3c4b5a69788796a5b4c3d2e1f0') ON CONFLICT (telefono) DO NOTHING;" >/dev/null
   docker exec pagaya-db psql -U pagaya -d tienda_g6 -c \
     'SELECT count(*) AS pedidos FROM pedido; SELECT count(*) AS productos, sum(reservado) AS reservado FROM producto; SELECT count(*) AS clientes FROM cliente;'
   say "Listo: Ana 60000001 con B/. 600.00 · 18 productos · reservado 0"

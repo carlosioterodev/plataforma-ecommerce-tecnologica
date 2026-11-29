@@ -56,6 +56,19 @@ public class ClienteRepository {
         }
     }
 
+    /** Migración transparente de un hash legado (60000) al actual (120000). */
+    public void actualizarHash(String telefono, String pinHash, String salt) {
+        String sql = "UPDATE cliente SET pin_hash = ?, salt = ? WHERE telefono = ?";
+        try (Connection con = conectar(); PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, pinHash);
+            ps.setString(2, salt);
+            ps.setString(3, telefono);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new ServicioNoDisponibleException("No se pudo actualizar el hash del PIN", e);
+        }
+    }
+
     /** Devuelve el cliente con hash y sal para verificar el PIN, o null si no existe. */
     public Cliente buscar(String telefono) {
         String sql = "SELECT telefono, nombre, pin_hash, salt, creado_en FROM cliente WHERE telefono = ?";

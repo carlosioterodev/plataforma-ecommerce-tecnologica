@@ -4,6 +4,8 @@
 #
 #   ./scripts/arrancar-todo.sh              → modo LOCAL (8085 + PagaYa 8090)
 #   ./scripts/arrancar-todo.sh --entrega    → modo ENTREGA (8081 + PagaYa del docente)
+#   ./scripts/arrancar-todo.sh --pagaya-url https://SERVIDOR:8443
+#                                 → cambia pagaya.url y reinicia SOLO Java (~2 s en la demo)
 #   ./scripts/arrancar-todo.sh status       → ver estado y URLs
 #   ./scripts/arrancar-todo.sh reset        → limpiar datos de prueba
 #   ./scripts/arrancar-todo.sh stop         → apagar backend y Docker
@@ -11,6 +13,7 @@
 # Opciones:
 #   --ip IP       IP/host de la PagaYa del docente (modo entrega)
 #   --api-key KEY API Key del comercio (modo entrega; si no, se pide oculta)
+#   --pagaya-url URL  cambia solo pagaya.url; NO toca Docker/frontend ni la API Key
 #   G6_ADMIN_PIN  PIN del CRM /admin/ (si no, se pide oculta la primera vez)
 #   G6_SMTP_HABILITADO=true  activa el correo OTP (host/clave en tienda-g6.properties;
 #                 si falla, el código se imprime en consola y la demo sigue)
@@ -43,6 +46,7 @@ CMD="start"
 MODE="local"
 IP=""
 API_KEY=""
+URL_NUEVA=""
 SKIP_COMPILE=0
 SKIP_FRONTEND_BUILD=0
 
@@ -59,7 +63,7 @@ leer_propiedad() {
 }
 
 usage() {
-  sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,/^set -euo pipefail/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -69,12 +73,22 @@ while [ "$#" -gt 0 ]; do
     --entrega) MODE="entrega"; shift ;;
     --ip) [ "$#" -ge 2 ] || die "--ip necesita un valor"; IP="$2"; shift 2 ;;
     --api-key) [ "$#" -ge 2 ] || die "--api-key necesita un valor"; API_KEY="$2"; shift 2 ;;
+    --pagaya-url)
+      [ "$#" -ge 2 ] || die "--pagaya-url necesita una URL (http://... o https://...)"
+      URL_NUEVA="$2"
+      # Funciona solo o junto a start; con stop/status/reset es ambiguo.
+      [ "$CMD" = "start" ] && CMD="cambiar-url"
+      shift 2 ;;
     --no-compile) SKIP_COMPILE=1; shift ;;
     --no-build-frontend) SKIP_FRONTEND_BUILD=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "Opción desconocida: $1" ;;
   esac
 done
+
+if [ -n "$URL_NUEVA" ] && [ "$CMD" != "cambiar-url" ]; then
+  die "--pagaya-url solo se usa con start (o solo); no con $CMD"
+fi
 
 mkdir -p "$RUN_DIR"
 
@@ -86,7 +100,7 @@ backup_properties() {
   fi
 }
 
-# Reescribe puerto / URL / API Key / PIN admin / OTP / SMTP conservando el resto.
+# Reescribe puerto / URL / API Key (canónica y alias) / PIN / OTP / SMTP conservando el resto.
 # El único valor SMTP que puede forzarse desde aquí es el flag booleano (env);
 # host, puerto, usuario, clave y remitente se leen del properties ignorado por Git.
 write_properties() {
@@ -94,6 +108,7 @@ write_properties() {
   python3 - "$PROPS" "$puerto" "$url" "$key" "$pin" "$otpdev" "$smtphab" <<'PY'
 import pathlib, re, sys
 ruta, puerto, url, clave, pin, otpdev, smtphab = sys.argv[1:8]
+url = url.strip().rstrip('/')
 p = pathlib.Path(ruta)
 lineas = p.read_text(encoding="utf-8").splitlines()
 salida, vistos = [], set()
@@ -105,6 +120,8 @@ for linea in lineas:
             salida.append("puerto=" + puerto); vistos.add(k); continue
         if k == "pagaya.url":
             salida.append("pagaya.url=" + url); vistos.add(k); continue
+        if k == "pagaya.api_key" and clave:
+            salida.append("pagaya.api_key=" + clave); vistos.add(k); continue
         if k == "pagaya.apiKey" and clave:
             salida.append("pagaya.apiKey=" + clave); vistos.add(k); continue
         if k == "admin.pin" and pin:
@@ -117,7 +134,7 @@ for linea in lineas:
 for k, v in [("puerto", puerto), ("pagaya.url", url)]:
     if k not in vistos:
         salida.append(k + "=" + v)
-for k, v in [("pagaya.apiKey", clave), ("admin.pin", pin)]:
+for k, v in [("pagaya.api_key", clave), ("pagaya.apiKey", clave), ("admin.pin", pin)]:
     if v and k not in vistos:
         salida.append(k + "=" + v)
 if "otp.dev" not in vistos:
@@ -126,6 +143,49 @@ if smtphab and "smtp.habilitado" not in vistos:
     salida.append("smtp.habilitado=" + smtphab)
 p.write_text("\n".join(salida) + "\n", encoding="utf-8")
 PY
+}
+
+# Reescribe SOLO pagaya.url: ni la API Key, ni el PIN, ni el puerto, ni SMTP.
+# Las barras finales se quitan aquí y también en PagaYaCliente (doble seguridad).
+escribir_url_pagaya() {
+  python3 - "$PROPS" "$1" <<'PY'
+import pathlib, re, sys
+from urllib.parse import urlparse
+
+ruta, url = sys.argv[1], sys.argv[2].strip().rstrip('/')
+parsed = urlparse(url)
+if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+    raise SystemExit('URL de PagaYa inválida: usa http://host:puerto o https://host')
+p = pathlib.Path(ruta)
+if not p.exists():
+    raise SystemExit('No existe ' + ruta + '; arranca primero en modo local')
+lineas = p.read_text(encoding='utf-8').splitlines()
+salida, visto = [], False
+for linea in lineas:
+    m = re.match(r'^\s*([A-Za-z0-9._-]+)\s*=', linea)
+    if m and m.group(1) == 'pagaya.url':
+        salida.append('pagaya.url=' + url)
+        visto = True
+    else:
+        salida.append(linea)
+if not visto:
+    salida.append('pagaya.url=' + url)
+p.write_text('\n'.join(salida) + '\n', encoding='utf-8')
+PY
+}
+
+# En el switch exprés solo compilamos si cambió algún .java desde el último jar.
+compilar_si_cambio() {
+  if [ "$SKIP_COMPILE" -eq 1 ]; then
+    warn "Compilación omitida (--no-compile)"
+    return
+  fi
+  if [ -f "$BACKEND/tienda-g6.jar" ] \
+     && [ -z "$(find "$BACKEND/src" -name '*.java' -newer "$BACKEND/tienda-g6.jar" -print -quit)" ]; then
+    say "Jar al día; compilación omitida"
+    return
+  fi
+  compile_backend
 }
 
 # El PIN se toma de G6_ADMIN_PIN, del properties ya configurado o se pide oculto.
@@ -278,11 +338,13 @@ start_backend() {
   if [ -n "$pids" ]; then
     say "Deteniendo backend anterior (PID $pids)"
     pkill -9 -f '[j]ava -jar tienda-g6.jar' >/dev/null 2>&1 || true
-    sleep 1
+    sleep 0.2
   fi
   say "Arrancando backend en puerto $PUERTO..."
   (cd "$BACKEND" && nohup ./iniciar.sh > "$LOG" 2>&1 & echo $! > "$PIDFILE")
-  wait_http "Backend G6" "http://localhost:$PUERTO/api/salud" 30
+  # /api/productos no llama a PagaYa: si el docente no responde, el backend
+  # queda listo en ~1 s y /api/salud tarda 5 s en informar SIN CONEXIÓN.
+  wait_http "Backend G6" "http://localhost:$PUERTO/api/productos" 30
   say "PID del backend guardado en $PIDFILE · log: $LOG"
 }
 
@@ -336,6 +398,26 @@ do_start() {
   start_backend
   show_urls
   say "TODO LISTO ✅"
+}
+
+do_cambiar_url() {
+  [ -f "$PROPS" ] || die "No existe $PROPS; arranca primero en modo local"
+  case "$URL_NUEVA" in
+    http://*|https://*) ;;
+    *) die "--pagaya-url debe empezar por http:// o https://" ;;
+  esac
+  local inicio=$SECONDS puerto
+  backup_properties
+  puerto="$(leer_propiedad "$PROPS" puerto)"
+  [ -n "$puerto" ] || puerto="8081"
+  escribir_url_pagaya "$URL_NUEVA"
+  say "pagaya.url actualizado (API Key y PIN intactos)"
+  compilar_si_cambio
+  PUERTO="$puerto"
+  PAGA_BASE="$URL_NUEVA"
+  start_backend
+  say "Backend :$puerto reiniciado en $((SECONDS - inicio)) s apuntando a $URL_NUEVA"
+  say "Sin Docker, sin build de frontend. Volver: cp '$BACKUP' '$PROPS' && $0 --pagaya-url http://localhost:8090"
 }
 
 do_status() {
@@ -393,6 +475,7 @@ do_reset() {
 
 case "$CMD" in
   start)  do_start ;;
+  cambiar-url) do_cambiar_url ;;
   status) do_status ;;
   stop)   do_stop ;;
   reset)  do_reset ;;

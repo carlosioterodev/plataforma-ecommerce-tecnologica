@@ -36,3 +36,8 @@ db.clave=CAMBIAR-CLAVE-LOCAL
 # y pegando aquí la salida (pbkdf2$120000$salt$hash). El PIN se escribe por stdin.
 # Este archivo de ejemplo NO se usa directamente (el real está ignorado por Git).
 admin.pin=CAMBIAR-PIN-ADMIN
+
+# Login en dos pasos del cliente (PIN + OTP). Con otp.dev=true el código se
+# devuelve en la respuesta de /api/clientes/otp/enviar para probar sin email/SMS;
+# siempre se imprime en la consola del servidor. DEJAR EN false EN LA ENTREGA.
+otp.dev=false

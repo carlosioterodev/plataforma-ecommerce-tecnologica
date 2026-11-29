@@ -22,18 +22,22 @@ apps/backend/
 │   ├── controller/ClienteController  Registro e ingreso de clientes de la tienda
 │   ├── controller/AdminController    CRM de solo lectura (/api/admin)
 │   ├── http/ManejadorBase.java       CORS, cabeceras, límite por IP (429)
-│   ├── http/AdminSesion.java         Sesiones opacas con cookie HttpOnly
+│   ├── http/AdminSesion.java         Sesiones opacas del CRM (cookie HttpOnly)
+│   ├── http/SesionCliente.java       Sesiones opacas del cliente tras el OTP
 │   ├── service/PedidoService         Reglas propias (stock) + coordinación del pago
 │   ├── service/ClienteService        PIN PBKDF2 (120000 iteraciones) + sal
+│   ├── service/OtpService            Login en dos pasos: PIN + código OTP
 │   ├── util/Pbkdf2.java              Hash compartido (clientes y admin.pin)
 │   ├── util/IdempotenciaPedidos.java Caché TTL de Idempotency-Key del checkout
 │   ├── integracion/PagaYaCliente     ÚNICA clase que habla con PagaYa
 │   ├── repository/PedidoRepository   JDBC sobre PostgreSQL (pedido + líneas + stock)
 │   ├── repository/InventarioRepository  Catálogo, validación de stock y alertas
 │   ├── repository/ClienteRepository  JDBC de la tabla cliente
+│   ├── repository/OtpRepository      JDBC de otp_codigo (solo hash + sal)
 │   ├── model/Pedido.java             Estado espeja el cobro de PagaYa
 │   ├── model/ItemPedido.java         Línea del carrito con precio del servidor
 │   ├── model/Cliente.java            Cliente sin credenciales en su vista pública
+│   ├── model/OtpCodigo.java          Código de un solo uso (hash, sal, expira)
 │   ├── http/ · exception/ · util/    Base HTTP, errores y JSON (del kit)
 ├── web/                        Copia del frontend con DEMO_SIN_BACKEND = false
 ├── sql/                        00-crear-base.sql · 01-esquema.sql · 02-inventario.sql
@@ -81,7 +85,10 @@ psql -h localhost -p 5433 -U pagaya -d tienda_g6 -f sql/02-inventario.sql
 | POST | `/api/pedidos` | Crear pedido + cobro `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}`; cabecera opcional `Idempotency-Key` | 201 `{id, estado:"PENDIENTE"}` | 400, 409, 413, 422, 429, 503 |
 | GET | `/api/pedidos/{id}` | Consultar pedido (verifica el pago en PagaYa) | 200 `{id, estado, monto}` | 404, 429 |
 | GET | `/api/pedidos` | Últimos 100 pedidos (CRM; requiere cookie `g6_admin`) | 200 | 401, 429, 503 |
-| POST | `/api/pedidos/{id}/cancelar` | Admin: anula pendientes o reembolsa pagados. Cliente con `{telefono, pin}`: solo anula SU pedido `PENDIENTE` | 200 | 400, 401, 403, 404, 409, 429, 503 |
+| POST | `/api/pedidos/{id}/cancelar` | Admin: anula pendientes o reembolsa pagados. Cliente con cookie `g6_cliente_sesion` o `{telefono, pin}`: solo anula SU pedido `PENDIENTE` | 200 | 400, 401, 403, 404, 409, 429, 503 |
+| POST | `/api/clientes/otp/enviar` | Valida el PIN y emite un código OTP de 6 dígitos (5 min) | 200 `{telefono, canal, expiraEn, dev}` | 400, 401, 429, 503 |
+| POST | `/api/clientes/otp/verificar` | Verifica el código y fija la cookie `g6_cliente_sesion` (30 min) | 200 cliente + `Set-Cookie` | 400, 401, 429, 503 |
+| GET | `/api/clientes/sesion` · POST `/api/clientes/logout` | Consulta y cierra la sesión del cliente | 200 | 429 |
 
 ### CRM de solo lectura
 
@@ -103,10 +110,15 @@ define, se permite `http://localhost:8085` y el mismo origen de cada petición;
 cuerpo se limita a 64 KB (413) y el JSON a 20 niveles (400).
 
 Límite por IP (ventana deslizante de 60 s, usa `X-Forwarded-For` si hay proxy):
-5 peticiones/min en `*/login` y 60/min en el resto; al excederlo se responde
-`429` con `Retry-After`. `admin.pin` acepta texto plano o un hash
+5 peticiones/min en `*/login` y `*/otp/*`, 60/min en el resto; al excederlo se
+responde `429` con `Retry-After`. `admin.pin` acepta texto plano o un hash
 `pbkdf2$120000$salt$hash` generado con
 `java -cp tienda-g6.jar pa.ac.unachi.g6.util.Pbkdf2`.
+
+El login de clientes es en dos pasos: PIN + OTP. `otp.dev=true` (modo local del
+script de arranque) devuelve el código en la respuesta y lo imprime en consola;
+en entrega debe ser `false`. Sin proveedor de email/SMS, el código siempre se
+imprime en la consola del servidor; `otp_codigo` guarda solo su hash PBKDF2.
 
 El formato único de error es el mismo del contrato de PagaYa
 (`{timestamp, status, error, mensaje, ruta, detalles}`).

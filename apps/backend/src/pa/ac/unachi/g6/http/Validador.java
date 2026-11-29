@@ -87,6 +87,18 @@ public class Validador {
         return p;
     }
 
+    /** Código OTP de N dígitos. Acepta texto o número para facilitar las pruebas. */
+    public String codigo(String campo, int digitos) {
+        Object v = json.get(campo);
+        String c = v instanceof String ? ((String) v).trim()
+                : (v instanceof Number ? String.valueOf(v) : null);
+        if (c == null || !c.matches("\\d{" + digitos + "}")) {
+            errores.add(campo + ": debe tener exactamente " + digitos + " dígitos");
+            return null;
+        }
+        return c;
+    }
+
     /** Texto opcional: null si no viene; error si viene vacío o muy largo. */
     public String textoOpcional(String campo, int maximo) {
         if (!json.containsKey(campo) || json.get(campo) == null) return null;

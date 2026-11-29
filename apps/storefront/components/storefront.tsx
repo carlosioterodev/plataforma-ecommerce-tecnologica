@@ -7,10 +7,12 @@ import { Nieve } from './nieve'
 import { cn } from '@/lib/utils'
 import {
   cancelarPedido,
+  cerrarSesionCliente,
   consultarPedido,
   crearPedido,
-  iniciarSesion,
+  enviarCodigo,
   obtenerProductos,
+  verificarCodigo,
   type ClienteSesion,
   type G6Producto,
 } from '@/lib/g6-api'
@@ -91,7 +93,11 @@ export function Storefront() {
   const [telefono, setTelefono] = useState('')
   const [pin, setPin] = useState('')
   const [cuentaError, setCuentaError] = useState('')
+  const [cuentaAviso, setCuentaAviso] = useState('')
   const [cuentaEnviando, setCuentaEnviando] = useState(false)
+  const [otpPendiente, setOtpPendiente] = useState(false)
+  const [codigoOtp, setCodigoOtp] = useState('')
+  const [codigoDev, setCodigoDev] = useState('')
   const [aviso, setAviso] = useState('')
 
   // Scroll reveal: qué secciones ya entraron al viewport para animarlas.
@@ -313,27 +319,45 @@ export function Storefront() {
   // Las cuentas G6 las crea el administrador; la tienda solo permite iniciar sesión.
   function abrirCuenta(mensaje = '') {
     setCuentaError(mensaje)
+    setCuentaAviso('')
     setPin('')
+    setCodigoOtp('')
+    setCodigoDev('')
+    setOtpPendiente(false)
     setCuentaAbierta(true)
   }
 
   function cerrarSesion() {
+    void cerrarSesionCliente().catch(() => undefined)
     setCliente(null)
     guardarCliente(null)
     setCuentaAbierta(false)
     setAviso('Cerraste sesión. Necesitas una cuenta activa para comprar.')
   }
 
+  /** Paso 1: PIN -> código OTP. Paso 2: código -> cookie HttpOnly de cliente. */
   async function enviarCuenta(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
     setCuentaEnviando(true)
     setCuentaError('')
     try {
-      const datos = await iniciarSesion({ telefono: telefono.trim(), pin })
+      if (!otpPendiente) {
+        const desafio = await enviarCodigo({ telefono: telefono.trim(), pin })
+        setPin('') // el PIN no permanece en el navegador
+        setOtpPendiente(true)
+        setCodigoDev(desafio.codigo ?? '')
+        setCuentaAviso(`Código enviado por ${desafio.canal === 'sms' ? 'SMS' : 'correo'}.`)
+        return
+      }
+      const datos = await verificarCodigo({ telefono: telefono.trim(), codigo: codigoOtp })
       setCliente(datos)
       guardarCliente(datos)
       setCuentaAbierta(false)
       setPin('')
+      setCodigoOtp('')
+      setCodigoDev('')
+      setOtpPendiente(false)
+      setCuentaAviso('')
       setAviso(`¡Listo, ${datos.nombre}! Tu cuenta G6 está activa.`)
     } catch (error) {
       setCuentaError(error instanceof Error ? error.message : 'No pudimos completar la operación.')
@@ -638,12 +662,15 @@ export function Storefront() {
           {cliente && <p className="cuenta-activa">Sesión activa: <strong>{cliente.nombre}</strong> · {cliente.telefono}</p>}
           <form className="modal-form" onSubmit={(evento) => void enviarCuenta(evento)}>
             <label className="form-field"><span>Teléfono</span><input id="campoTelefonoCuenta" value={telefono} onChange={(evento) => setTelefono(evento.target.value)} required inputMode="tel" pattern="[0-9+ ]{7,15}" autoComplete="tel" placeholder="60000001" /></label>
-            <label className="form-field"><span>PIN</span><input id="campoPin" value={pin} onChange={(evento) => setPin(evento.target.value)} required type="password" inputMode="numeric" pattern="[0-9]{4,8}" autoComplete="current-password" placeholder="4 a 8 dígitos" /></label>
+            {!otpPendiente && <label className="form-field"><span>PIN</span><input id="campoPin" value={pin} onChange={(evento) => setPin(evento.target.value)} required type="password" inputMode="numeric" pattern="[0-9]{4}" autoComplete="current-password" placeholder="4 dígitos" /></label>}
+            {otpPendiente && <label className="form-field"><span>Código de verificación</span><input id="campoOtp" value={codigoOtp} onChange={(evento) => setCodigoOtp(evento.target.value)} required inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" placeholder="6 dígitos" /></label>}
+            {cuentaAviso && <p className="modal-note" role="status">{cuentaAviso}</p>}
+            {otpPendiente && codigoDev && <p className="modal-note" role="status">Modo dev: <span id="codigoDev">{codigoDev}</span></p>}
             {cuentaError && <p className="form-error" role="alert">{cuentaError}</p>}
-            <button id="btnEnviarCuenta" className="checkout-button" disabled={cuentaEnviando}>{cuentaEnviando ? 'Un momento…' : 'Iniciar sesión'}</button>
+            <button id="btnEnviarCuenta" className="checkout-button" disabled={cuentaEnviando}>{cuentaEnviando ? 'Un momento…' : otpPendiente ? 'Verificar código' : 'Enviar código'}</button>
           </form>
           {cliente && <button id="btnCerrarSesion" className="text-link cuenta-salir" onClick={cerrarSesion}>Cerrar sesión</button>}
-          <p className="modal-note">Las cuentas G6 las crea el administrador. Tu PIN se valida en el servidor; el navegador solo recuerda nombre y teléfono.</p>
+          <p className="modal-note">Las cuentas G6 las crea el administrador. Verificamos tu PIN y un código de un solo uso; el navegador solo recuerda nombre y teléfono.</p>
         </div>
       </div>}
 

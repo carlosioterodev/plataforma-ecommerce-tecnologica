@@ -6,11 +6,14 @@ import pa.ac.unachi.g6.controller.AdminController;
 import pa.ac.unachi.g6.controller.ClienteController;
 import pa.ac.unachi.g6.controller.PedidoController;
 import pa.ac.unachi.g6.http.AdminSesion;
+import pa.ac.unachi.g6.http.SesionCliente;
 import pa.ac.unachi.g6.integracion.PagaYaCliente;
 import pa.ac.unachi.g6.repository.ClienteRepository;
 import pa.ac.unachi.g6.repository.InventarioRepository;
+import pa.ac.unachi.g6.repository.OtpRepository;
 import pa.ac.unachi.g6.repository.PedidoRepository;
 import pa.ac.unachi.g6.service.ClienteService;
+import pa.ac.unachi.g6.service.OtpService;
 import pa.ac.unachi.g6.service.PedidoService;
 
 import java.io.File;
@@ -68,6 +71,9 @@ public class TiendaG6 {
         // PIN del CRM: SOLO servidor. Acepta texto plano (compatibilidad) o
         // pbkdf2$iteraciones$salt$hash generado por util.Pbkdf2.
         String pinAdmin = cfg.getProperty("admin.pin", "").trim();
+        // Modo dev del OTP: devuelve el código en la respuesta para poder probar
+        // el login en dos pasos sin proveedor de email/SMS. Nunca activar en entrega.
+        boolean otpDev = Boolean.parseBoolean(cfg.getProperty("otp.dev", "false").trim());
         if (apiKey.isEmpty()) {
             System.err.println("Falta pagaya.apiKey en tienda-g6.properties (la entrega el docente).");
             System.exit(1);
@@ -83,6 +89,11 @@ public class TiendaG6 {
         ClienteRepository repoClientes = new ClienteRepository(dbUrl, dbUsuario, dbClave);
         ClienteService clientes = new ClienteService(repoClientes);
 
+        // Login en dos pasos del cliente: PIN + OTP -> cookie g6_cliente_sesion.
+        OtpRepository repoOtp = new OtpRepository(dbUrl, dbUsuario, dbClave);
+        OtpService otp = new OtpService(clientes, repoOtp, otpDev);
+        SesionCliente sesionesCliente = new SesionCliente();
+
         // Sesiones opacas del panel de administración (/admin/).
         AdminSesion sesiones = new AdminSesion();
 
@@ -94,8 +105,8 @@ public class TiendaG6 {
         HttpServer servidor = HttpServer.create(new InetSocketAddress("0.0.0.0", puerto), 0);
         // El prefijo más largo gana: /api/admin y /api/clientes no los absorbe el /api/ de pedidos.
         servidor.createContext("/api/admin", new AdminController(repo, repoClientes, inventario, pinAdmin, sesiones, origenesPermitidos));
-        servidor.createContext("/api/clientes", new ClienteController(clientes, sesiones, origenesPermitidos));
-        servidor.createContext("/api/", new PedidoController(servicio, inventario, pagaYa, sesiones, clientes, origenesPermitidos));
+        servidor.createContext("/api/clientes", new ClienteController(clientes, sesiones, otp, sesionesCliente, origenesPermitidos));
+        servidor.createContext("/api/", new PedidoController(servicio, inventario, pagaYa, sesiones, clientes, sesionesCliente, origenesPermitidos));
         servidor.createContext("/", TiendaG6::paginaWeb);
         servidor.setExecutor(Executors.newFixedThreadPool(8));
         servidor.start();

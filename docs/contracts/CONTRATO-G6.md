@@ -30,9 +30,9 @@ Nuestra API **no** exige `X-Api-Key`: la autenticación es responsabilidad de Pa
   `Profundidad JSON máxima excedida (20)`.
 - Límite por IP con ventana deslizante de 60 segundos (cabecera
   `X-Forwarded-For` si hay proxy/ngrok): **5** peticiones/minuto en las rutas
-  `*/login` y **60** peticiones/minuto en el resto. Al excederlo, `429 Too Many
-  Requests` con `Retry-After` en segundos. El cupo se comparte entre
-  `/api/admin/login` y `/api/clientes/login`.
+  `*/login` y `*/otp/*`, y **60** peticiones/minuto en el resto. Al excederlo,
+  `429 Too Many Requests` con `Retry-After` en segundos. El cupo se comparte entre
+  `/api/admin/login`, `/api/clientes/login` y las rutas OTP.
 
 | Método | Ruta | Datos que recibe | Respuesta de éxito | Errores propios |
 | --- | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ Nuestra API **no** exige `X-Api-Key`: la autenticación es responsabilidad de Pa
 | POST | `/api/pedidos` | `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}` + cabecera opcional `Idempotency-Key` | `201 {"id":9,"estado":"PENDIENTE","monto":219.00,"cobroPagaYa":12,"venceEn":"...","referencia":"G6-..."}` + cabecera `Location` | `400` datos; `409` conflicto o pedido en curso con la misma clave; `413` cuerpo >64 KB; `422` stock insuficiente, teléfono sin PagaYa o tope B/. 500 excedido; `429`; `503` PagaYa/base no responde |
 | GET | `/api/pedidos/{id}` | — | `200 {"id":9,"estado":"PAGADO\|PENDIENTE\|RECHAZADO\|ANULADO\|VENCIDO\|REEMBOLSADO","monto":219.00,...}`; si está `PENDIENTE`, consulta a PagaYa antes de responder | `404` pedido inexistente; `429`; `503` PagaYa no responde (se devuelve el pedido tal cual y se reintenta) |
 | GET | `/api/pedidos` | cookie `g6_admin` | `200` últimos 100 pedidos (CRM, solo lectura) | `401` sin sesión admin; `429`; `503` |
-| POST | `/api/pedidos/{id}/cancelar` | **admin:** cookie `g6_admin` · **cliente:** `{telefono, pin}` | **admin:** `200` pedido `ANULADO` (pendiente) o `REEMBOLSADO` (pagado), con stock devuelto. **cliente:** `200` pedido propio `ANULADO`, solo si estaba `PENDIENTE` | `400` faltan credenciales del cliente; `401` credenciales incorrectas; `403` pedido de otro cliente; `404` inexistente; `409` cerrado o pagado (reembolso solo admin); `429`; `503` |
+| POST | `/api/pedidos/{id}/cancelar` | **admin:** cookie `g6_admin` · **cliente:** cookie `g6_cliente_sesion` o `{telefono, pin}` | **admin:** `200` pedido `ANULADO` (pendiente) o `REEMBOLSADO` (pagado), con stock devuelto. **cliente:** `200` pedido propio `ANULADO`, solo si estaba `PENDIENTE` | `400` faltan credenciales del cliente; `401` credenciales incorrectas; `403` pedido de otro cliente; `404` inexistente; `409` cerrado o pagado (reembolso solo admin); `429`; `503` |
 
 **Idempotencia del checkout.** Si el navegador envía `Idempotency-Key`, el
 servidor la guarda en memoria (clave = teléfono + valor de la cabecera, TTL de
@@ -63,7 +63,11 @@ solo desde el CRM con la cookie de administrador.
 | Método | Ruta | Cuerpo | Respuesta de éxito | Errores propios |
 | --- | --- | --- | --- | --- |
 | POST | `/api/clientes` | cookie `g6_admin` + `{nombre, telefono, pin}` | `201 {telefono, nombre, creadoEn}` + `Location` | `400` formato (PIN de 4 dígitos); `401` sin sesión admin; `409` teléfono repetido; `429`; `503` BD |
-| POST | `/api/clientes/login` | `{telefono, pin}` | `200` cliente sin credenciales | `400` formato; `401` teléfono o PIN incorrectos; `429` tras 5 intentos/minuto |
+| POST | `/api/clientes/login` | `{telefono, pin}` | `200` cliente sin credenciales (sin cookie; compatibilidad) | `400` formato; `401` teléfono o PIN incorrectos; `429` tras 5 intentos/minuto |
+| POST | `/api/clientes/otp/enviar` | `{telefono, pin, canal?}` (`canal` = `email` por defecto o `sms`) | `200 {telefono, nombre, canal, expiraEn, dev}` + `codigo` solo si `otp.dev=true` | `400` formato; `401` PIN incorrecto; `429` tras 5 intentos/minuto; `503` BD |
+| POST | `/api/clientes/otp/verificar` | `{telefono, codigo}` (6 dígitos) | `200 {autenticado:true, telefono, nombre, creadoEn}` + `Set-Cookie: g6_cliente_sesion=<token>; HttpOnly; SameSite=Strict; Max-Age=1800` | `400` formato; `401` código incorrecto, agotado o reutilizado; `429`; `503` BD |
+| GET | `/api/clientes/sesion` | cookie `g6_cliente_sesion` | `200 {autenticado, telefono}` | `429`; `503` |
+| POST | `/api/clientes/logout` | cookie `g6_cliente_sesion` | `200 {autenticado:false}` + cookie expirada | `429` |
 | GET | `/api/clientes/{telefono}` | cookie `g6_admin` | `200` cliente sin credenciales (CRM) | `401` sin sesión admin; `404` inexistente; `429`; `503` |
 | GET | `/api/clientes` | cookie `g6_admin` | `200` últimos 100 clientes (CRM) | `401` sin sesión admin; `429`; `503` |
 
@@ -79,11 +83,30 @@ El PIN se vuelve a pedir al cancelar un cobro para autorizar la operación.
 El alta de usuarios de la **billetera PagaYa** sigue siendo administrativa
 (`POST /api/admin/usuarios`, cabecera `X-Admin-Key` del docente).
 
+**Login en dos pasos (Fase 2A).** `/api/clientes/otp/enviar` comprueba el PIN con
+el mismo hash PBKDF2 del login y emite un código de 6 dígitos que caduca en 5
+minutos. En la tabla `otp_codigo` solo se guarda `PBKDF2(codigo, sal, 120000)` y
+su sal; un nuevo código invalida los anteriores del mismo canal. `/verificar`
+admite hasta 5 intentos, consume el código con un `UPDATE ... WHERE usado=FALSE`
+atómico y devuelve una cookie `g6_cliente_sesion` opaca de 30 minutos con
+`HttpOnly` y `SameSite=Strict` (`Secure` cuando la petición llegó por HTTPS
+tras proxy). La cookie identifica al cliente al cancelar; por compatibilidad el
+modal de cobro sigue aceptando `{telefono, pin}` y la tienda verificada no cambia.
+La columna opcional `cliente.email` y la tabla `otp_codigo` se crean con
+`IF NOT EXISTS` en `sql/01-esquema.sql`.
+
+No hay proveedor de email/SMS en el kit: `otp.dev=true` (lo activa
+`scripts/arrancar-todo.sh` en modo local) devuelve el código en la respuesta y
+siempre se imprime en la consola del servidor. En la entrega `otp.dev=false` y
+el código **solo** se imprime en la consola: hay que integrar un proveedor real
+antes de usar esta ruta con clientes.
+
 En la web, «Iniciar sesión» vive en la **cabecera**, visible sin abrir el
-carrito; las cuentas las crea el administrador y el modal solo valida teléfono y PIN.
-El checkout solo permite pagar si hay una cuenta activa (`g6Cliente` en
-`localStorage`); si no la hay, muestra un aviso y abre el modal. El modal de cobro
-pide de nuevo el PIN para autorizar «Cancelar cobro»: el navegador nunca lo guarda.
+carrito; las cuentas las crea el administrador y el modal pide primero el PIN y
+después el código de 6 dígitos. El checkout solo permite pagar si hay una cuenta
+activa (`g6Cliente` en `localStorage`); si no la hay, muestra un aviso y abre el
+modal. El modal de cobro pide de nuevo el PIN para autorizar «Cancelar cobro»:
+el navegador nunca lo guarda.
 
 ### CRM de solo lectura (`/admin/`)
 

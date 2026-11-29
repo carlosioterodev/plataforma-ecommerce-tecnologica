@@ -27,3 +27,6 @@ INSERT INTO producto (id, nombre, marca, precio, stock, reservado, umbral_alerta
 ON CONFLICT (id) DO NOTHING;
 
 SELECT setval(pg_get_serial_sequence('producto', 'id'), 18, true);
+
+-- Fase 2A: email del cliente de prueba (60000001 / Ana Perez)
+UPDATE cliente SET email = 'ana.perez@test.pa' WHERE telefono = '60000001';

@@ -133,9 +133,9 @@ public abstract class ManejadorBase implements HttpHandler {
                 && (origen.equalsIgnoreCase("http://" + host) || origen.equalsIgnoreCase("https://" + host));
     }
 
-    /** Login de clientes y del CRM: cupo más estricto que el del resto de la API. */
+    /** Login y OTP de clientes y login del CRM: cupo más estricto que el del resto de la API. */
     private static boolean esRutaAuth(String ruta) {
-        return ruta.endsWith("/login");
+        return ruta.endsWith("/login") || ruta.contains("/otp/");
     }
 
     /** IP del cliente: primero X-Forwarded-For (ngrok/proxy), si no, la del socket. */

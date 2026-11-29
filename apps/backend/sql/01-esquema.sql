@@ -65,5 +65,27 @@ CREATE TABLE IF NOT EXISTS cliente (
     creado_en  TIMESTAMP NOT NULL DEFAULT now()
 );
 
+-- Fase 2A: email en clientes y tabla de códigos OTP (verificación en dos pasos)
+-- email es opcional y único: un cliente puede tenerlo o no; telefono sigue siendo PK.
+ALTER TABLE cliente ADD COLUMN IF NOT EXISTS email VARCHAR(100);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cliente_email ON cliente(email);
+
+-- Códigos de un solo uso para verificación de identidad (OTP).
+-- Nunca se almacena el código en claro: solo su hash PBKDF2-HMAC-SHA256 con sal.
+CREATE TABLE IF NOT EXISTS otp_codigo (
+    id         BIGSERIAL PRIMARY KEY,
+    telefono   VARCHAR(8)   NOT NULL REFERENCES cliente(telefono) ON DELETE CASCADE,
+    canal      VARCHAR(10)  NOT NULL CHECK (canal IN ('email', 'sms')),
+    codigo_hash VARCHAR(64) NOT NULL,   -- 32 bytes en hexadecimal (PBKDF2 SHA-256)
+    salt       VARCHAR(32)  NOT NULL,    -- 16 bytes en hexadecimal
+    intentos   INT          NOT NULL DEFAULT 0 CHECK (intentos >= 0),
+    expira_en  TIMESTAMP    NOT NULL,
+    usado      BOOLEAN      NOT NULL DEFAULT FALSE,
+    creado_en  TIMESTAMP    NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_otp_telefono ON otp_codigo(telefono);
+CREATE INDEX IF NOT EXISTS idx_otp_usado    ON otp_codigo(usado);
+CREATE INDEX IF NOT EXISTS idx_otp_expira   ON otp_codigo(expira_en);
+
 -- Poblar el catálogo después de este script: psql ... -f sql/02-inventario.sql
 

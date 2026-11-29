@@ -7,6 +7,7 @@ import pa.ac.unachi.g6.http.AdminSesion;
 import pa.ac.unachi.g6.http.ManejadorBase;
 import pa.ac.unachi.g6.http.Peticion;
 import pa.ac.unachi.g6.http.Respuesta;
+import pa.ac.unachi.g6.http.SesionCliente;
 import pa.ac.unachi.g6.http.Validador;
 import pa.ac.unachi.g6.integracion.PagaYaCliente;
 import pa.ac.unachi.g6.model.Cliente;
@@ -52,17 +53,19 @@ public class PedidoController extends ManejadorBase {
     private final PagaYaCliente pagaYa;
     private final AdminSesion sesiones;
     private final ClienteService clientes;
+    private final SesionCliente sesionesCliente;
     private final IdempotenciaPedidos idempotencia = new IdempotenciaPedidos();
 
     public PedidoController(PedidoService servicio, InventarioRepository inventario,
                             PagaYaCliente pagaYa, AdminSesion sesiones, ClienteService clientes,
-                            Collection<String> origenesPermitidos) {
+                            SesionCliente sesionesCliente, Collection<String> origenesPermitidos) {
         super(origenesPermitidos);
         this.servicio = servicio;
         this.inventario = inventario;
         this.pagaYa = pagaYa;
         this.sesiones = sesiones;
         this.clientes = clientes;
+        this.sesionesCliente = sesionesCliente;
     }
 
     @Override
@@ -119,6 +122,12 @@ public class PedidoController extends ManejadorBase {
      * El servicio vuelve a comprobar la propiedad sobre la fila bloqueada.
      */
     private Respuesta cancelarComoCliente(Peticion p, long id) {
+        // Tras el login en dos pasos, la cookie opaca ya identifica al cliente.
+        String telefonoSesion = sesionesCliente.telefonoDe(sesionesCliente.tokenDe(p));
+        if (telefonoSesion != null) {
+            return Respuesta.ok(servicio.cancelarPendiente(id, telefonoSesion).aMapa());
+        }
+        // Compatibilidad con la tienda verificada: teléfono + PIN sin OTP.
         Map<String, Object> json = p.cuerpoJson();
         Object telefono = json.get("telefono");
         Object pin = json.get("pin");

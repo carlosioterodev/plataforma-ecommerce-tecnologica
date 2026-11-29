@@ -23,6 +23,16 @@ export type ClienteSesion = {
   creadoEn?: string
 }
 
+export type DesafioOtp = {
+  telefono: string
+  nombre: string
+  canal: 'email' | 'sms' | string
+  expiraEn: string
+  dev: boolean
+  /** Solo presente cuando el servidor se arranca con otp.dev=true. */
+  codigo?: string
+}
+
 export type PedidoCreado = {
   id: number
   estado: string
@@ -74,6 +84,39 @@ export async function iniciarSesion(datos: { telefono: string; pin: string }): P
     body: JSON.stringify(datos),
   })
   return leerJson<ClienteSesion>(respuesta)
+}
+
+/**
+ * Login en dos pasos. El PIN se comprueba en el servidor y nunca se guarda en el
+ * navegador; el código OTP se entrega por el canal indicado (o por el log del
+ * servidor cuando no hay proveedor de email/SMS configurado).
+ */
+export async function enviarCodigo(datos: { telefono: string; pin: string; canal?: 'email' | 'sms' }): Promise<DesafioOtp> {
+  const respuesta = await fetch(urlApi('/api/clientes/otp/enviar'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(datos),
+  })
+  return leerJson<DesafioOtp>(respuesta)
+}
+
+export async function verificarCodigo(datos: { telefono: string; codigo: string }): Promise<ClienteSesion> {
+  const respuesta = await fetch(urlApi('/api/clientes/otp/verificar'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify(datos),
+  })
+  return leerJson<ClienteSesion>(respuesta)
+}
+
+/** La cookie HttpOnly se invalida en el servidor; el navegador borra la suya. */
+export async function cerrarSesionCliente(): Promise<void> {
+  const respuesta = await fetch(urlApi('/api/clientes/logout'), {
+    method: 'POST',
+    credentials: 'same-origin',
+  })
+  await leerJson<unknown>(respuesta)
 }
 
 export async function crearPedido(

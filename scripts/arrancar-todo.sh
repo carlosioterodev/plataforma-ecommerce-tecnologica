@@ -84,12 +84,12 @@ backup_properties() {
   fi
 }
 
-# Reescribe puerto / URL / API Key / PIN admin conservando el resto del archivo.
+# Reescribe puerto / URL / API Key / PIN admin / modo OTP conservando el resto.
 write_properties() {
-  local puerto="$1" url="$2" key="${3:-}" pin="${4:-}"
-  python3 - "$PROPS" "$puerto" "$url" "$key" "$pin" <<'PY'
+  local puerto="$1" url="$2" key="${3:-}" pin="${4:-}" otpdev="${5:-false}"
+  python3 - "$PROPS" "$puerto" "$url" "$key" "$pin" "$otpdev" <<'PY'
 import pathlib, re, sys
-ruta, puerto, url, clave, pin = sys.argv[1:6]
+ruta, puerto, url, clave, pin, otpdev = sys.argv[1:7]
 p = pathlib.Path(ruta)
 lineas = p.read_text(encoding="utf-8").splitlines()
 salida, vistos = [], set()
@@ -105,6 +105,8 @@ for linea in lineas:
             salida.append("pagaya.apiKey=" + clave); vistos.add(k); continue
         if k == "admin.pin" and pin:
             salida.append("admin.pin=" + pin); vistos.add(k); continue
+        if k == "otp.dev":
+            salida.append("otp.dev=" + otpdev); vistos.add(k); continue
     salida.append(linea)
 for k, v in [("puerto", puerto), ("pagaya.url", url)]:
     if k not in vistos:
@@ -112,6 +114,8 @@ for k, v in [("puerto", puerto), ("pagaya.url", url)]:
 for k, v in [("pagaya.apiKey", clave), ("admin.pin", pin)]:
     if v and k not in vistos:
         salida.append(k + "=" + v)
+if "otp.dev" not in vistos:
+    salida.append("otp.dev=" + otpdev)
 p.write_text("\n".join(salida) + "\n", encoding="utf-8")
 PY
 }
@@ -143,7 +147,7 @@ configure_local() {
   fi
   local pin
   pin="$(obtener_pin_admin)"
-  write_properties "8085" "http://localhost:8090" "" "$pin"
+  write_properties "8085" "http://localhost:8090" "" "$pin" "true"
   cp "$PROPS" "$BACKUP"   # conserva el PIN elegido para futuros arranques
   (cd "$KIT" && python3 scripts/preparar-entrega.py --local >/dev/null)
   PUERTO=8085
@@ -167,7 +171,7 @@ configure_entrega() {
   [ -n "$API_KEY" ] || die "Falta la API Key"
   local pin
   pin="$(obtener_pin_admin)"
-  write_properties "8081" "$PAGA_BASE" "$API_KEY" "$pin"
+  write_properties "8081" "$PAGA_BASE" "$API_KEY" "$pin" "false"
   cp "$PROPS" "$BACKUP"   # conserva el PIN elegido para futuros arranques
   (cd "$KIT" && python3 scripts/preparar-entrega.py --entrega >/dev/null)
   PUERTO=8081
@@ -357,13 +361,13 @@ do_reset() {
     -H "X-Admin-Key: $admin_key" -H 'Content-Type: application/json' \
     -d '{"monto":500.00}' >/dev/null
   docker exec pagaya-db psql -U pagaya -d tienda_g6 -c \
-    'TRUNCATE pedido RESTART IDENTITY CASCADE; TRUNCATE producto RESTART IDENTITY CASCADE; TRUNCATE cliente;' >/dev/null
+    'TRUNCATE pedido RESTART IDENTITY CASCADE; TRUNCATE producto RESTART IDENTITY CASCADE; TRUNCATE otp_codigo, cliente;' >/dev/null
   docker exec -i pagaya-db psql -U pagaya -d tienda_g6 -f - < "$BACKEND/sql/02-inventario.sql" >/dev/null
   # El TRUNCATE también limpió clientes: sembramos la cuenta de prueba por SQL
   # (POST /api/clientes ya es solo de administrador). pin_hash = PBKDF2-HMAC-SHA256
   # de "1234" con esta sal, 120000 iteraciones y 32 bytes, igual que ClienteService.
   docker exec pagaya-db psql -U pagaya -d tienda_g6 -c \
-    "INSERT INTO cliente (telefono, nombre, pin_hash, salt) VALUES ('60000001', 'Ana Perez', 'a54b0c29c56dbd6c0a196aa4f530a814debb04a7777488fe9cda9873ab4f0cb7', '0f1e2d3c4b5a69788796a5b4c3d2e1f0') ON CONFLICT (telefono) DO NOTHING;" >/dev/null
+    "INSERT INTO cliente (telefono, nombre, email, pin_hash, salt) VALUES ('60000001', 'Ana Perez', 'ana.perez@test.pa', 'a54b0c29c56dbd6c0a196aa4f530a814debb04a7777488fe9cda9873ab4f0cb7', '0f1e2d3c4b5a69788796a5b4c3d2e1f0') ON CONFLICT (telefono) DO NOTHING;" >/dev/null
   docker exec pagaya-db psql -U pagaya -d tienda_g6 -c \
     'SELECT count(*) AS pedidos FROM pedido; SELECT count(*) AS productos, sum(reservado) AS reservado FROM producto; SELECT count(*) AS clientes FROM cliente;'
   say "Listo: Ana 60000001 con B/. 600.00 · 18 productos · reservado 0"

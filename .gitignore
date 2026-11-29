@@ -36,6 +36,9 @@ Thumbs.db
 .idea/
 .vscode/
 
+# Configuración local de OpenCode / Impeccable (no es código del proyecto).
+.opencode/
+
 # Resultados de ejecución del kit.
 *.log
 

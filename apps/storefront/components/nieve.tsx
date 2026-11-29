@@ -12,7 +12,7 @@ type Copo = {
   opacidad: number
 }
 
-const CANTIDAD_COPOS = 36
+const CANTIDAD_COPOS = 60
 
 /** Nieve ligera sobre el mismo origen: canvas fijo, sin eventos y sin librerías. */
 export function Nieve() {
@@ -30,11 +30,11 @@ export function Nieve() {
     const copos: Copo[] = Array.from({ length: CANTIDAD_COPOS }, () => ({
       x: Math.random() * window.innerWidth,
       y: Math.random() * window.innerHeight,
-      radio: 0.6 + Math.random() * 1.5,
-      velocidad: 13 + Math.random() * 21,
-      deriva: 4 + Math.random() * 8,
+      radio: 1.2 + Math.random() * 2.2,
+      velocidad: 18 + Math.random() * 26,
+      deriva: 6 + Math.random() * 10,
       fase: Math.random() * Math.PI * 2,
-      opacidad: 0.12 + Math.random() * 0.2,
+      opacidad: 0.25 + Math.random() * 0.35,
     }))
 
     function ajustar() {

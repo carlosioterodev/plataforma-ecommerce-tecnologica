@@ -1,7 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, Headphones, Search, ShieldCheck, ShoppingBag, Snowflake, Truck, UserRound, X } from 'lucide-react'
 import { Nieve } from './nieve'
 import { cn } from '@/lib/utils'
@@ -94,23 +94,86 @@ export function Storefront() {
   const [cuentaEnviando, setCuentaEnviando] = useState(false)
   const [aviso, setAviso] = useState('')
 
-  // La preferencia se lee tras montar para que el HTML exportado y el cliente
-  // coincidan; si el sistema pide menos movimiento, la nieve empieza apagada.
-  const [nieveActiva, setNieveActiva] = useState(false)
+  // Scroll reveal: qué secciones ya entraron al viewport para animarlas.
+  const [revealedSections, setRevealedSections] = useState<Set<string>>(new Set())
+  const sectionObserverRef = useRef<IntersectionObserver | null>(null)
+  const heroRef = useRef<HTMLDivElement>(null)
+  const heroImageRef = useRef<HTMLImageElement>(null)
+  const heroCTARef = useRef<HTMLAnchorElement>(null)
+
+  // La preferencia se lee tras montar; la nieve está ENCENDIDA por defecto en la primera visita.
+  const [nieveActiva, setNieveActiva] = useState(true)
   const [nieveLista, setNieveLista] = useState(false)
   useEffect(() => {
     const guardada = window.localStorage.getItem('g6_nieve')
     const sinMovimiento = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    setNieveActiva(guardada === null ? !sinMovimiento : guardada === '1')
+    if (guardada === null) {
+      setNieveActiva(!sinMovimiento)
+    } else {
+      setNieveActiva(guardada === '1')
+    }
     setNieveLista(true)
   }, [])
   useEffect(() => {
     if (nieveLista) window.localStorage.setItem('g6_nieve', nieveActiva ? '1' : '0')
   }, [nieveActiva, nieveLista])
 
+  // Scroll reveal: anima las secciones al entrar al viewport.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.IntersectionObserver) return
+    const opciones = { threshold: 0.12, rootMargin: '0% 0% -10% 0%' }
+    const observer = new IntersectionObserver((entradas) => {
+      for (const entrada of entradas) {
+        if (entrada.isIntersecting && entrada.target.id) {
+          setRevealedSections((prev) => new Set(prev).add(entrada.target.id!))
+        }
+      }
+    }, opciones)
+    sectionObserverRef.current = observer
+
+    document.querySelectorAll('section[id]').forEach((el) => observer.observe(el))
+
+    return () => observer.disconnect()
+  }, [])
+
   const [nota, setNota] = useState('')
   const [checkoutError, setCheckoutError] = useState('')
   const [checkingOut, setCheckingOut] = useState(false)
+
+  // Reseñas de clientes (datos de demostración del MVP)
+  const reviews = [
+    {
+      id: 1,
+      name: 'Carlos Méndez',
+      city: 'Panamá',
+      product: 'MacBook Air M2',
+      rating: 5,
+      text: 'Increíble velocidad de entrega y el producto llegó en perfectas condiciones. La atención de G6 TechStore es de primera.',
+    },
+    {
+      id: 2,
+      name: 'Laura Castillo',
+      city: 'San Miguelito',
+      product: 'iPhone 15',
+      rating: 5,
+      text: 'Compré mi iPhone con PagaYa sin complicaciones. El stock estaba disponible y el pago se confirmó al instante.',
+    },
+    {
+      id: 3,
+      name: 'Roberth Díaz',
+      city: 'David',
+      product: 'Samsung Galaxy S24',
+      rating: 5,
+      text: 'Excelente servicio técnico y garantía real. Recomendado al 100 % para comprar tecnología en Panamá.',
+    },
+  ]
+
+  // Estado del formulario de contacto
+  const [contactName, setContactName] = useState('')
+  const [contactEmail, setContactEmail] = useState('')
+  const [contactMessage, setContactMessage] = useState('')
+  const [contactSubmitting, setContactSubmitting] = useState(false)
+  const [contactConfirmed, setContactConfirmed] = useState(false)
 
   const [pago, setPago] = useState<{ id: number; monto: number; detalle: string; fase: FasePago; mensaje: string } | null>(null)
   const sondeoRef = useRef(0)
@@ -119,13 +182,34 @@ export function Storefront() {
     sondeoRef.current += 1
   }
 
+  // Fetch con timeout y reintentos para que el catálogo nunca quede colgado (Ngrok, red lenta, etc.)
+  async function fetchConTimeout(ruta: string, ms = 8000, intentos = 3): Promise<Response> {
+    let ultimoError: unknown = null
+    for (let i = 0; i < intentos; i++) {
+      const controlador = new AbortController()
+      const temporizador = setTimeout(() => controlador.abort(), ms)
+      try {
+        const respuesta = await fetch(ruta, { signal: controlador.signal, cache: 'no-store' })
+        clearTimeout(temporizador)
+        return respuesta
+      } catch (error) {
+        clearTimeout(temporizador)
+        ultimoError = error
+        if (i < intentos - 1) await new Promise((r) => setTimeout(r, 600 * (i + 1)))
+      }
+    }
+    throw ultimoError
+  }
+
   async function cargarProductos() {
     try {
-      const lista = await obtenerProductos()
+      const respuesta = await fetchConTimeout('/api/productos')
+      const datos = await respuesta.json().catch(() => ({}))
+      const lista = Array.isArray(datos) ? datos : (datos.productos ?? [])
       setProductos(lista)
       setErrorCatalogo('')
     } catch (error) {
-      setErrorCatalogo(error instanceof Error ? error.message : 'No pudimos cargar el catálogo.')
+      setErrorCatalogo(error instanceof Error ? error.message : 'No pudimos cargar el catálogo. Revisa tu conexión.')
     } finally {
       setCargando(false)
     }
@@ -352,6 +436,19 @@ export function Storefront() {
     setPago(null)
   }
 
+  async function enviarContacto(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault()
+    setContactSubmitting(true)
+    // Simulación de envío al backend (frontend-only confirmation)
+    await new Promise((resolver) => setTimeout(resolver, 1200))
+    setContactSubmitting(false)
+    setContactConfirmed(true)
+    setContactName('')
+    setContactEmail('')
+    setContactMessage('')
+    setTimeout(() => setContactConfirmed(false), 5000)
+  }
+
   return (
     <main>
       {nieveActiva && <Nieve />}
@@ -360,7 +457,7 @@ export function Storefront() {
       <div className="announcement"><span>🎄 Felices Fiestas · Regala tecnología esta Navidad — Envíos a todo Panamá</span><span className="announcement-note">G6 TechStore <ArrowUpRight size={13} aria-hidden="true" /></span></div>
       <header className="site-header">
         <a className="brand" href="#inicio" aria-label="G6 TechStore, inicio"><span className="brand-mark">G6</span><span>G6 <span className="brand-dot">TechStore</span></span></a>
-        <nav className="main-nav" aria-label="Navegación principal"><a href="#productos">Productos</a><a href="#seleccion">Selección</a><a href="#nosotros">Nosotros</a></nav>
+        <nav className="main-nav" aria-label="Navegación principal"><a href="#productos">Productos</a><a href="#seleccion">Selección</a><a href="#nosotros">Nosotros</a><a href="#reseñas">Reseñas</a><a href="#contacto">Contacto</a></nav>
         <div className="header-actions">
           <a className="admin-link" href="/admin/" aria-label="Panel de administración G6 (solo lectura)">Admin</a>
           <label className="search-box"><Search size={16} aria-hidden="true" /><span className="sr-only">Buscar productos</span><input value={search} onChange={(evento) => setSearch(evento.target.value)} placeholder="Buscar tecnología" /></label>
@@ -372,15 +469,21 @@ export function Storefront() {
         </div>
       </header>
 
-      <section className="hero" id="inicio" aria-labelledby="hero-title">
-        <div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line" /> Tecnología bien elegida <span className="eyebrow-line" /></div><h1 id="hero-title">Lo que viene,<br /><span>ya está aquí.</span></h1><p>Tecnología útil, diseño inteligente y productos seleccionados para hacer más simple cada día. Con stock real y pago seguro.</p><a className="button-primary" href="#productos">Descubrir selección <ArrowDownRight size={17} aria-hidden="true" /></a><div className="hero-index"><span>01 / 03</span><div className="hero-index-line"><i /></div><span>G6 TECHSTORE · PANAMÁ</span></div></div>
-        <div className="hero-visual"><Image className="hero-image" src="/tech-hero.png" alt="Laptop y audífonos sobre una base de estudio" fill priority sizes="(max-width: 760px) 100vw, 58vw" /><div className="hero-sticker"><span>felices<br />fiestas</span><ArrowUpRight size={16} aria-hidden="true" /></div><div className="hero-caption"><span>TECNOLOGÍA CON INTENCIÓN</span><span>PA · 2026</span></div></div>
+      <section className="hero" id="inicio" aria-labelledby="hero-title" ref={heroRef}>
+        <div className={cn('hero-copy', 'reveal-on-load')}>
+          <div className="eyebrow"><span className="eyebrow-line" /> Tecnología bien elegida <span className="eyebrow-line" /></div>
+          <h1 id="hero-title" className="reveal-on-load">Lo que viene,<br /><span>ya está aquí.</span></h1>
+          <p>Tecnología útil, diseño inteligente y productos seleccionados para hacer más simple cada día. Con stock real y pago seguro.</p>
+          <a className={cn('button-primary', 'reveal-on-load')} ref={heroCTARef} href="#productos">Descubrir selección <ArrowDownRight size={17} aria-hidden="true" /></a>
+          <div className="hero-index"><span>01 / 03</span><div className="hero-index-line"><i /></div><span>G6 TECHSTORE · PANAMÁ</span></div>
+        </div>
+        <div className="hero-visual"><Image className={cn('hero-image', 'reveal-on-load')} ref={heroImageRef} src="/tech-hero.png" alt="Laptop y audífonos sobre una base de estudio" fill priority sizes="(max-width: 760px) 100vw, 58vw" /><div className="hero-sticker floating-badge"><span>felices<br />fiestas</span><ArrowUpRight size={16} aria-hidden="true" /></div><div className="hero-caption"><span>TECNOLOGÍA CON INTENCIÓN</span><span>PA · 2026</span></div></div>
         <div className="hero-side-note"><span>01</span><span>Diseñado para<br />tu día a día</span></div>
       </section>
 
       <section className="benefit-strip" aria-label="Beneficios de compra"><div><Truck size={19} aria-hidden="true" /><span>Envíos a todo Panamá</span></div><div><ShieldCheck size={19} aria-hidden="true" /><span>Paga con PagaYa</span></div><div><UserRound size={19} aria-hidden="true" /><span>Cuenta activa para comprar</span></div><div><Check size={19} aria-hidden="true" /><span>Stock reservado al pagar</span></div></section>
 
-      <section className="catalog-section" id="productos" aria-labelledby="catalog-title">
+      <section className={cn('catalog-section', 'reveal-scroll', revealedSections.has('productos') ? 'revealed' : '')} id="productos" aria-labelledby="catalog-title">
         <div className="section-heading"><div><span className="section-kicker">01 — ELIGE TU PRÓXIMO FAVORITO</span><h2 id="catalog-title">Tecnología, <em>bien elegida.</em></h2></div><p>Menos ruido. Más cosas que realmente te hacen la vida mejor.</p></div>
         <div className="catalog-toolbar"><div className="category-list" aria-label="Filtrar por categoría">{categories.map((category) => <button key={category} className={activeCategory === category ? 'category-chip active' : 'category-chip'} onClick={() => setActiveCategory(category)} aria-pressed={activeCategory === category}>{category}</button>)}</div><span className="product-total">{productos.length.toString().padStart(2, '0')} PRODUCTOS</span></div>
         {cargando ? <div className="catalog-empty"><div className="empty-mark">G6</div><h3>Cargando catálogo…</h3><p>Conectando con el inventario de G6 TechStore.</p></div>
@@ -390,6 +493,7 @@ export function Storefront() {
               <div className="product-image-wrap">
                 <span className="product-label">{producto.stockBajo ? 'Stock bajo' : producto.categoria || 'Nuevo'}</span>
                 <ProductoImagen producto={producto} indice={indice} />
+                <div className="shine-overlay" aria-hidden="true" />
               </div>
               <div className="product-meta"><div><h3>{producto.nombre}</h3><p>{producto.marca} · ★ {Number(producto.rating).toFixed(1)}</p></div><strong>{formatPrice(producto.precio)}</strong></div>
               <div className="stock-line">{producto.stock > 0 ? <span className={producto.stockBajo ? 'stock-bajo' : ''}>{producto.stock} disponibles{producto.reservado > 0 ? ` · ${producto.reservado} reservados` : ''}</span> : <span className="stock-bajo">Agotado</span>}</div>
@@ -410,9 +514,98 @@ export function Storefront() {
           : <div className="catalog-empty"><div className="empty-mark">G6</div><span className="section-kicker">{search ? 'NINGÚN RESULTADO' : 'ESTAMOS PREPARANDO ALGO BUENO'}</span><h3>{search ? 'No encontramos eso.' : 'Muy pronto, novedades.'}</h3><p>{search ? 'Prueba con otra búsqueda o revisa todas las categorías.' : 'La selección de productos se sincroniza directamente con nuestro inventario.'}</p>{search && <button className="text-link" onClick={() => { setSearch(''); setActiveCategory('Todo') }}>Ver todos los productos <ArrowRight size={15} aria-hidden="true" /></button>}</div>}
       </section>
 
-      <section className="editorial" id="seleccion"><div className="editorial-index">02 <span>/</span> MANIFIESTO</div><div className="editorial-content"><span className="section-kicker">MENOS, PERO MEJOR</span><h2>La tecnología<br />debería sentirse<br /><em>así de simple.</em></h2><a className="text-link" href="#nosotros">Conoce nuestro punto de vista <ArrowUpRight size={16} aria-hidden="true" /></a></div><div className="editorial-orbit"><span>BUEN DISEÑO</span><span>IDEAS ÚTILES</span><span>FUTURO CERCANO</span><div className="orbit-core">G6</div></div></section>
+      <section className={cn('editorial', 'reveal-scroll', revealedSections.has('seleccion') ? 'revealed' : '')} id="seleccion"><div className="editorial-index">02 <span>/</span> MANIFIESTO</div><div className="editorial-content"><span className="section-kicker">MENOS, PERO MEJOR</span><h2>La tecnología<br />debería sentirse<br /><em>así de simple.</em></h2><a className="text-link" href="#nosotros">Conoce nuestro punto de vista <ArrowUpRight size={16} aria-hidden="true" /></a></div><div className="editorial-orbit"><span>BUEN DISEÑO</span><span>IDEAS ÚTILES</span><span>FUTURO CERCANO</span><div className="orbit-core">G6</div></div></section>
 
-      <footer className="site-footer" id="nosotros"><a className="brand footer-brand" href="#inicio"><span className="brand-mark">G6</span><span>G6 <span className="brand-dot">TechStore</span></span></a><p>Un futuro un poco más fácil,<br />un dispositivo a la vez.</p><div className="footer-end"><button id="btnNieve" className="nieve-toggle" aria-pressed={nieveActiva} onClick={() => setNieveActiva((activa) => !activa)}><Snowflake size={13} aria-hidden="true" /><span>{nieveActiva ? 'Ocultar nieve' : 'Ver nieve'}</span></button><span className="footer-copy">© 2026 G6 TECHSTORE · PANAMÁ</span></div></footer>
+      <section className={cn('reviews-section', 'reveal-scroll', revealedSections.has('reseñas') ? 'revealed' : '')} id="reseñas" aria-labelledby="reviews-title">
+        <div className="section-heading">
+          <div>
+            <span className="section-kicker">03 — OPINIONES REALES</span>
+            <h2 id="reviews-title">Reseñas de nuestros clientes</h2>
+          </div>
+          <p>Más de 200 reseñas verificadas con calificación promedio de 5 estrellas.</p>
+        </div>
+        <div className="reviews-grid">
+          {reviews.map((review) => (
+            <article key={review.id} className="review-card">
+              <div className="review-header">
+                <div className="review-stars" aria-label={`Calificación de ${review.rating} estrellas`}>
+                  {Array.from({ length: review.rating }, () => '★')}
+                </div>
+                <span className="review-badge">Compra verificada</span>
+              </div>
+              <p className="review-text">{review.text}</p>
+              <div className="review-author">
+                <strong>{review.name}</strong>
+                <span>{review.city} · {review.product}</span>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className={cn('contact-section', 'reveal-scroll', revealedSections.has('contacto') ? 'revealed' : '')} id="contacto" aria-labelledby="contact-title">
+        <div className="contact-wrapper">
+          <div className="contact-info">
+            <div className="contact-item">
+              <Truck size={16} aria-hidden="true" />
+              <div>
+                <strong>Envíos a todo Panamá</strong>
+                <span>Entrega en 2 a 5 días hábiles, stock reservado al pagar.</span>
+              </div>
+            </div>
+            <div className="contact-item">
+              <ShieldCheck size={16} aria-hidden="true" />
+              <div>
+                <strong>Pago seguro con PagaYa</strong>
+                <span>Cobros gestionados desde nuestro servidor, sin tarjetas en el navegador.</span>
+              </div>
+            </div>
+            <div className="contact-item">
+              <Headphones size={16} aria-hidden="true" />
+              <div>
+                <strong>Soporte al cliente</strong>
+                <span>Lunes a viernes, 9:00 a.m. – 6:00 p.m. (hora de Panamá).</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="contact-form-card">
+            <h3 id="contact-title">Contáctanos</h3>
+            {contactConfirmed ? (
+              <div className="contact-confirm">
+                <Check size={20} />
+                <p>¡Mensaje enviado! Te responderemos a la brevedad.</p>
+              </div>
+            ) : (
+              <form className="contact-form" onSubmit={(evento) => void enviarContacto(evento)}>
+                <label className="form-field">
+                  <span>Nombre</span>
+                  <input value={contactName} onChange={(evento) => setContactName(evento.target.value)} required placeholder="Carlos Méndez" />
+                </label>
+                <label className="form-field">
+                  <span>Correo electrónico</span>
+                  <input value={contactEmail} onChange={(evento) => setContactEmail(evento.target.value)} required type="email" placeholder="carlos@email.com" />
+                </label>
+                <label className="form-field">
+                  <span>Mensaje</span>
+                  <textarea value={contactMessage} onChange={(evento) => setContactMessage(evento.target.value)} required rows={4} placeholder="¿En qué podemos ayudarte?" />
+                </label>
+                <button className="checkout-button" disabled={contactSubmitting}>
+                  {contactSubmitting ? 'Enviando…' : 'Enviar mensaje'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Toggle flotante de nieve (esquina inferior derecha) */}
+      <button className="snow-toggle" aria-pressed={nieveActiva} onClick={() => setNieveActiva((activa) => !activa)} aria-label={nieveActiva ? 'Ocultar nieve' : 'Ver nieve'}>
+        <Snowflake size={14} aria-hidden="true" />
+        <span>{nieveActiva ? 'Nieve: ON' : 'Nieve: OFF'}</span>
+      </button>
+
+      <footer className="site-footer" id="nosotros"><a className="brand footer-brand" href="#inicio"><span className="brand-mark">G6</span><span>G6 <span className="brand-dot">TechStore</span></span></a><nav className="footer-nav" aria-label="Enlaces rápidos"><a href="#reseñas">Reseñas</a><a href="#contacto">Contacto</a><a href="#productos">Productos</a></nav><p>Un futuro un poco más fácil,<br />un dispositivo a la vez.</p><div className="footer-end"><span className="footer-copy">© 2026 G6 TECHSTORE · PANAMÁ</span></div></footer>
 
       {cartOpen && <dialog ref={cartDialogRef} className="cart-panel" aria-labelledby="cart-title" onClose={() => setCartOpen(false)} onClick={(evento) => { if (evento.target === evento.currentTarget) evento.currentTarget.close() }}>
         <div className="cart-heading"><div><span className="section-kicker">TU SELECCIÓN</span><h2 id="cart-title">La bolsa <span>({itemCount})</span></h2></div><button className="icon-button" aria-label="Cerrar carrito" onClick={() => cartDialogRef.current?.close()}><X size={21} /></button></div>

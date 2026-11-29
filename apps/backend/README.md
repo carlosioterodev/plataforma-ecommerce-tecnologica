@@ -84,7 +84,7 @@ psql -h localhost -p 5433 -U pagaya -d tienda_g6 -f sql/02-inventario.sql
 | GET | `/api/salud` | Estado del backend y de la conexión con PagaYa | 200 | — |
 | GET | `/api/productos` | Catálogo real con `stock` disponible, `reservado` y `stockBajo` | 200 lista | 503 |
 | POST | `/api/pedidos` | Crear pedido + cobro `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}`; cabecera opcional `Idempotency-Key` | 201 `{id, estado:"PENDIENTE"}` | 400, 409, 413, 422, 429, 503 |
-| GET | `/api/pedidos/{id}` | Consultar pedido (verifica el pago en PagaYa) | 200 `{id, estado, monto}` | 404, 429 |
+| GET | `/api/pedidos/{id}` | Consultar pedido (verifica el pago en PagaYa) | 200 `{id, estado, monto}` | 404, 429, 503 |
 | GET | `/api/pedidos` | Últimos 100 pedidos (CRM; requiere cookie `g6_admin`) | 200 | 401, 429, 503 |
 | POST | `/api/pedidos/{id}/cancelar` | Admin: anula pendientes o reembolsa pagados. Cliente con cookie `g6_cliente_sesion` o `{telefono, pin}`: solo anula SU pedido `PENDIENTE` | 200 | 400, 401, 403, 404, 409, 429, 503 |
 | POST | `/api/clientes/otp/enviar` | Valida el PIN y emite un código OTP de 6 dígitos (5 min) por correo o consola | 200 `{telefono, canal, entregadoPor, expiraEn, dev}` | 400, 401, 429, 503 |
@@ -154,12 +154,37 @@ con `SELECT ... FOR UPDATE`, así que no se vende de más ni se descuenta dos ve
 
 ## Cambiar al servidor del docente (día de la entrega)
 
-En `tienda-g6.properties` solo cambian dos líneas:
+En `tienda-g6.properties` cambian la URL y la clave canónica:
 
 ```properties
-pagaya.url=http://IP-DEL-DOCENTE:8080
-pagaya.apiKey=<la clave que asigne el docente>
+pagaya.url=http://IP-DEL-DOCENTE:8080/
+pagaya.api_key=<la clave que asigne el docente>
 ```
+
+La barra final es opcional: `PagaYaCliente` la quita antes de concatenar rutas.
+`pagaya.apiKey` sigue aceptándose como alias para no romper un properties ya
+desplegado. Los tiempos son estrictos (5 s de conexión, 10 s de lectura) y un
+servidor inalcanzable produce `503 Service Unavailable` con el formato único
+`{timestamp, status, error, mensaje, ruta, detalles}`; el mensaje no incluye la
+API Key ni el error crudo de red.
+
+### Switch exprés durante la presentación
+
+```bash
+./scripts/arrancar-todo.sh --pagaya-url https://SERVIDOR:8443/
+```
+
+Reescribe **solo** `pagaya.url`, conserva la clave/PIN/puerto y reinicia únicamente
+el backend Java (~2 s si el jar está al día). No levanta Docker ni reconstruye el
+frontend. Para volver al kit local:
+
+```bash
+./scripts/arrancar-todo.sh --pagaya-url http://localhost:8090
+```
+
+Si PagaYa no responde, `/api/salud` sigue respondiendo `200` con
+`pagaYa=SIN CONEXIÓN`; las operaciones que necesitan pago (crear, consultar o
+cancelar) devuelven `503` limpio y el stock no queda inconsistente.
 
 ## Estados del pedido (espejan el cobro de PagaYa)
 

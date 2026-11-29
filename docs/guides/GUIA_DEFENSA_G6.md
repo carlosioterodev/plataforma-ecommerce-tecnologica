@@ -6,7 +6,8 @@
 - [ ] Billetera abierta en `http://IP-DOCENTE:8080/billetera` con el celular del compañero y PIN.
 - [ ] `python scripts/preparar-entrega.py --entrega` (verifica que el storefront use rutas `/api/...` same-origin).
 - [ ] `apps/backend/tienda-g6.properties`: `puerto=8081`, `pagaya.url=http://IP-DOCENTE:8080`,
-      `pagaya.apiKey=` la clave que dio el docente. **No mostrar la clave en pantalla.**
+      `pagaya.api_key=` la clave que dio el docente (alias `pagaya.apiKey`).
+      **No mostrar la clave en pantalla.**
 - [ ] Base `tienda_g6` montada: `01-esquema.sql` + `02-inventario.sql`; 18 productos, `reservado=0`.
 - [ ] `cd apps/backend && ./compilar.sh && ./iniciar.sh` y `curl http://localhost:8081/api/salud`.
 
@@ -88,8 +89,9 @@ Ejecutar `curl -X POST http://localhost:8081/api/pedidos/{id}/cancelar`.
 | Situación | Acción |
 | --- | --- |
 | La página sigue apuntando a 8085 | Verifica con `python scripts/preparar-entrega.py --entrega`, recarga (Ctrl+F5) y comprueba `apps/backend/tienda-g6.properties` |
-| `/api/salud` dice `pagaYa=SIN CONEXIÓN` | Revisar IP, firewall y la API Key en `tienda-g6.properties`; reiniciar el backend |
-| El cobro no aparece en la billetera | Confirmar que el teléfono tenga cuenta y que `pagaya.url` apunte al docente |
+| `/api/salud` dice `pagaYa=SIN CONEXIÓN` | Revisar IP, firewall y la API Key en `tienda-g6.properties`; cambiar la URL en vivo con `./scripts/arrancar-todo.sh --pagaya-url http://IP-DOCENTE:8080` (≈2 s) |
+| Un pago responde `503 Service Unavailable` | PagaYa no respondió en 5 s (conexión) o 10 s (lectura): esperar y reintentar con la misma `Idempotency-Key`; no es un fallo del backend |
+| El cobro no aparece en la billetera | Confirmar que el teléfono tenga cuenta y que `pagaya.url` apunte al docente (la barra final se normaliza sola) |
 | Quedó un cobro PENDIENTE de prueba | Anularlo desde la billetera o `POST /api/pedidos/{id}/cancelar` |
 | Stock alterado por las pruebas | `TRUNCATE pedido RESTART IDENTITY CASCADE;` y repetir `02-inventario.sql` |
 | En el móvil sale «You are about to visit…» de ngrok | Es el aviso del plan gratuito: pulsa **Visit Site** una vez; después carga la tienda. Si ves una versión vieja, cierra la pestaña y escanea el QR actual (`./scripts/arrancar-movil.sh status`). |

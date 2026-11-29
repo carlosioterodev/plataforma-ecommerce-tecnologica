@@ -39,9 +39,18 @@ Nuestra API **no** exige `X-Api-Key`: la autenticación es responsabilidad de Pa
 | GET | `/api/salud` | — | `200 {"estado":"OK","servicio":"G6 TechStore","pagaYa":"OK\|SIN CONEXIÓN"}` | — |
 | GET | `/api/productos` | — | `200` lista de 18 productos con `id, nombre, marca, precio, stock (disponible), stockTotal, reservado, stockBajo, umbralAlerta, rating, categoria, tipo` | `503` inventario no responde |
 | POST | `/api/pedidos` | `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}` + cabecera opcional `Idempotency-Key` | `201 {"id":9,"estado":"PENDIENTE","monto":219.00,"cobroPagaYa":12,"venceEn":"...","referencia":"G6-..."}` + cabecera `Location` | `400` datos; `409` conflicto o pedido en curso con la misma clave; `413` cuerpo >64 KB; `422` stock insuficiente, teléfono sin PagaYa o tope B/. 500 excedido; `429`; `503` PagaYa/base no responde |
-| GET | `/api/pedidos/{id}` | — | `200 {"id":9,"estado":"PAGADO\|PENDIENTE\|RECHAZADO\|ANULADO\|VENCIDO\|REEMBOLSADO","monto":219.00,...}`; si está `PENDIENTE`, consulta a PagaYa antes de responder | `404` pedido inexistente; `429`; `503` PagaYa no responde (se devuelve el pedido tal cual y se reintenta) |
+| GET | `/api/pedidos/{id}` | — | `200 {"id":9,"estado":"PAGADO\|PENDIENTE\|RECHAZADO\|ANULADO\|VENCIDO\|REEMBOLSADO","monto":219.00,...}`; si está `PENDIENTE`, consulta a PagaYa antes de responder | `404` pedido inexistente; `429`; `503` PagaYa no responde (JSON limpio; el frontend reintenta) |
 | GET | `/api/pedidos` | cookie `g6_admin` | `200` últimos 100 pedidos (CRM, solo lectura) | `401` sin sesión admin; `429`; `503` |
 | POST | `/api/pedidos/{id}/cancelar` | **admin:** cookie `g6_admin` · **cliente:** cookie `g6_cliente_sesion` o `{telefono, pin}` | **admin:** `200` pedido `ANULADO` (pendiente) o `REEMBOLSADO` (pagado), con stock devuelto. **cliente:** `200` pedido propio `ANULADO`, solo si estaba `PENDIENTE` | `400` faltan credenciales del cliente; `401` credenciales incorrectas; `403` pedido de otro cliente; `404` inexistente; `409` cerrado o pagado (reembolso solo admin); `429`; `503` |
+
+**Resiliencia de PagaYa.** `pagaya.url` se normaliza quitando todas las barras
+finales; la clave se lee de `pagaya.api_key` (alias `pagaya.apiKey`). Toda
+llamada usa 5 s de conexión y 10 s de lectura. Si no hay respuesta (o PagaYa
+devuelve 502/503/504), las operaciones de pago responden
+`503 {"timestamp","status":503,"error":"Service Unavailable","mensaje":...,"ruta":...,"detalles":[]}`
+sin filtrar el error de red ni la API Key. `/api/salud` sigue en `200` con
+`pagaYa=SIN CONEXIÓN`. En la demo se puede cambiar la URL sin reconstruir nada:
+`./scripts/arrancar-todo.sh --pagaya-url https://SERVIDOR:8443/`.
 
 **Idempotencia del checkout.** Si el navegador envía `Idempotency-Key`, el
 servidor la guarda en memoria (clave = teléfono + valor de la cabecera, TTL de
@@ -186,7 +195,7 @@ y, al crear cobros, `Idempotency-Key: g6-{referencia}`.
 | Arrancar / verificar | `GET /api/salud` | `estado=OK` → `/api/salud` propio reporta `pagaYa=OK` | `503` en operaciones que requieren pago; el servidor sigue en pie |
 | Identificar comercio | `GET /api/comercio` | Se verifica nombre/saldo del comercio en la consola del servidor | Se registra el error; no se expone la API Key |
 | Crear pedido | `POST /api/cobros` `{telefonoCliente, monto, descripcion, referencia}` + `Idempotency-Key` | `201` → se guardan `cobro_id`, `venceEn` y se muestra el cobro en la billetera; stock queda reservado | `401` clave inválida, `404` teléfono sin cuenta, `422` saldo/formatos, `503` sin respuesta. En todos los casos se **anula** el pedido y se **libera** el stock; se traduce a mensaje de la tienda |
-| Consultar pedido (polling cada 3 s) | `GET /api/cobros/{id}` | `PAGADO` → pedido `PAGADO` y stock descontado; `RECHAZADO`/`VENCIDO` → reserva liberada; `ANULADO`/`REEMBOLSADO` se reflejan igual | Sin respuesta → se devuelve el pedido como está y el frontend vuelve a preguntar; `404` → `404` propio |
+| Consultar pedido (polling cada 3 s) | `GET /api/cobros/{id}` | `PAGADO` → pedido `PAGADO` y stock descontado; `RECHAZADO`/`VENCIDO` → reserva liberada; `ANULADO`/`REEMBOLSADO` se reflejan igual | Sin respuesta → `503` propio con mensaje limpio (el frontend reintenta); `404` → `404` propio |
 | Cancelar pedido pendiente | `POST /api/cobros/{id}/anular` | Pedido `ANULADO`, reserva liberada | `409` si ya cambió de estado (se sincroniza primero); `503` si PagaYa no responde |
 | Cancelar pedido pagado | `POST /api/cobros/{id}/reembolso` | Pedido `REEMBOLSADO`, stock devuelto, dinero devuelto al cliente | `409` si no se puede reembolsar; `503` si no responde |
 

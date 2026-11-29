@@ -71,7 +71,7 @@ Luego verifica/ajusta estas claves dentro del archivo:
   db.url=jdbc:postgresql://localhost:5433/tienda_g6
   db.usuario=pagaya
   db.clave=<CLAVE_LOCAL_BD>
-  pagaya.apiKey=<API_KEY_LOCAL>
+  pagaya.api_key=<API_KEY_LOCAL>   (alias compatible: pagaya.apiKey)
   admin.pin=<PIN_DEL_CRM>          (solo servidor; nunca en la web ni en Git)
 La clave local de la BD y la API Key ya están en el backup; no las reescribas
 a mano si no hiciste una instalación nueva. Si falta admin.pin, el script lo
@@ -108,6 +108,20 @@ Ver logs:
 tail -f ~/.cache/g6-run/g6-backend.log
 docker logs -f pagaya-api
 docker logs -f pagaya-db
+
+--------------------------------------------------------------------------------
+3.1) SWITCH EXPRÉS DE PAGAYA EN LA DEMO (≈2 s)
+--------------------------------------------------------------------------------
+
+./scripts/arrancar-todo.sh --pagaya-url https://SERVIDOR_DEL_DOCENTE:8443/
+./scripts/arrancar-todo.sh --pagaya-url http://localhost:8090   # volver al kit local
+
+Acepta la URL con o sin barra final; la normaliza. Solo reescribe pagaya.url
+y reinicia el backend Java (ni Docker, ni pnpm build, ni la API Key). Si hay
+fuentes Java más nuevas que tienda-g6.jar, compila antes; si no, reutiliza el jar.
+Con PagaYa caído, las operaciones de pago responden 503 JSON en 5 s (connect)
+o 10 s (lectura), sin caer el backend. /api/salud sigue en 200 con
+pagaYa=SIN CONEXIÓN.
 
 Consultas útiles en la BD:
 docker exec pagaya-db psql -U pagaya -d tienda_g6 -c 'SELECT count(*) FROM producto;'

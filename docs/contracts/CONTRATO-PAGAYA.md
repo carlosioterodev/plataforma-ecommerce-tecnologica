@@ -147,7 +147,7 @@ La app web está en `http://<IP-DEL-DOCENTE>:8080/billetera`.
 | 422 | Monto mayor a B/. 500, saldo insuficiente, comercio sin saldo para reembolsar | Mostrar el `mensaje` |
 | 423 | Tres PIN incorrectos: cuenta bloqueada 5 minutos | (solo billetera) Esperar |
 | 503 | La base de datos de PagaYa no responde | Reintentar más tarde con la misma Idempotency-Key |
-| (sin respuesta) | PagaYa apagado o IP incorrecta | Tiempo de espera de 3 s; responder 503 a su propio cliente |
+| (sin respuesta) | PagaYa apagado o IP incorrecta | El cliente G6 espera 5 s al conectar y 10 s a leer; responde `503` a su propio cliente sin filtrar el error de red |
 
 ## 7. Ejemplos con curl
 

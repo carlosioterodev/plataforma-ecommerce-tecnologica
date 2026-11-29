@@ -28,15 +28,30 @@ import java.util.Map;
  */
 public class PagaYaCliente {
 
-    private static final int TIEMPO_CONEXION_MS = 3000;
-    private static final int TIEMPO_LECTURA_MS = 8000;
+    /** Timeouts estrictos: ni la demo ni el polling se quedan colgados. */
+    private static final int TIEMPO_CONEXION_MS = 5000;
+    private static final int TIEMPO_LECTURA_MS = 10000;
 
     private final String urlBase;
     private final String apiKey;
 
     public PagaYaCliente(String urlBase, String apiKey) {
-        this.urlBase = urlBase.endsWith("/") ? urlBase.substring(0, urlBase.length() - 1) : urlBase;
-        this.apiKey = apiKey;
+        this.urlBase = normalizarUrlBase(urlBase);
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
+    }
+
+    /** Quita espacios y TODAS las barras finales: /api/salud nunca queda con //. */
+    private static String normalizarUrlBase(String urlBase) {
+        String base = urlBase == null ? "" : urlBase.trim();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base;
+    }
+
+    /** La URL normalizada, para los mensajes de arranque (nunca incluye la API Key). */
+    public String urlBase() {
+        return urlBase;
     }
 
     public boolean disponible() {
@@ -102,9 +117,11 @@ public class PagaYaCliente {
             Object mensaje = json.get("mensaje");
             throw new ErrorPagaYa(status, mensaje == null ? "PagaYa respondió HTTP " + status : mensaje.toString());
         } catch (ConnectException | SocketTimeoutException | UnknownHostException e) {
-            throw new ErrorPagaYa(0, "PagaYa no responde en " + urlBase);
+            throw new ErrorPagaYa(0, ErrorPagaYa.MENSAJE_SIN_RESPUESTA, e);
         } catch (IOException | RuntimeException e) {
-            throw new ErrorPagaYa(0, "Error de comunicación con PagaYa: " + e.getMessage());
+            // SSL, DNS, rutas sin salida, respuestas truncadas... todo se traduce
+            // al MISMO error de servicio: nunca se filtra el mensaje crudo ni la clave.
+            throw new ErrorPagaYa(0, ErrorPagaYa.MENSAJE_SIN_RESPUESTA, e);
         } finally {
             if (con != null) con.disconnect();
         }

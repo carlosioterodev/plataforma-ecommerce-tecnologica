@@ -17,10 +17,16 @@ cors.origenes=http://localhost:8085
 # URL de PagaYa.
 #  - Pruebas locales (Docker del kit): http://localhost:8090
 #  - Día de la entrega (servidor del docente): http://IP-DEL-DOCENTE:8080
-pagaya.url=http://IP-DEL-DOCENTE:8080
+# Las barras finales se normalizan solas (http://host:8080/ = http://host:8080).
+# Timeouts estrictos: 5 s para conectar, 10 s para leer. Sin respuesta, la tienda
+# responde 503 JSON; no se filtran mensajes de red ni la API Key.
+pagaya.url=http://IP-DEL-DOCENTE:8080/
 
 # API Key del comercio G6 Tienda de Tecnología: la entrega el docente en clase.
-pagaya.apiKey=PEGAR-AQUI-LA-API-KEY-DEL-DOCENTE
+# Clave canónica (guion bajo). Se mantiene `pagaya.apiKey` como alias por
+# compatibilidad con properties ya desplegados; no hace falta poner ambos.
+pagaya.api_key=PEGAR-AQUI-LA-API-KEY-DEL-DOCENTE
+# pagaya.apiKey=PEGAR-AQUI-LA-API-KEY-DEL-DOCENTE
 
 # Base de datos propia del grupo.
 # El kit usa PostgreSQL en Docker en el puerto 5433; si se migra a MariaDB/MySQL,

@@ -99,8 +99,9 @@ public class PedidoService {
             try {
                 sincronizar(p);
             } catch (ErrorPagaYa e) {
-                // PagaYa no responde: se devuelve el pedido tal como está; el cliente volverá a preguntar.
-                System.err.println("No se pudo verificar el pago del pedido " + id + ": " + e.getMessage());
+                // Sin respuesta no podemos afirmar que el pedido siga PENDIENTE:
+                // respondemos 503 con el formato único y el frontend reintenta.
+                throw traducir(e);
             }
         }
         return p;
@@ -183,8 +184,9 @@ public class PedidoService {
 
     /** Un error de PagaYa se convierte en un error con sentido para el cliente de la tienda. */
     private RuntimeException traducir(ErrorPagaYa e) {
-        if (e.sinRespuesta()) {
-            return new ServicioNoDisponibleException("El servicio de pagos PagaYa no responde. Intente en unos minutos.", e);
+        if (e.sinRespuesta() || e.getStatus() == 502 || e.getStatus() == 503 || e.getStatus() == 504) {
+            // ManejadorBase convierte esta excepción en 503 + JSON de error único.
+            return new ServicioNoDisponibleException(ErrorPagaYa.MENSAJE_SIN_RESPUESTA, e);
         }
         if (e.getStatus() == 404 && e.getMessage().contains("teléfono")) {
             return new ReglaNegocioException("El teléfono no tiene cuenta PagaYa");

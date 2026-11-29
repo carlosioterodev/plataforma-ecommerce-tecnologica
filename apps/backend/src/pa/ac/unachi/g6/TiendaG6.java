@@ -56,7 +56,10 @@ public class TiendaG6 {
         }
         int puerto = Integer.parseInt(cfg.getProperty("puerto", "8081").trim());
         String urlPagaYa = cfg.getProperty("pagaya.url", "http://localhost:8080").trim();
-        String apiKey = cfg.getProperty("pagaya.apiKey", "").trim();
+        // Clave canónica con guion bajo; se mantiene pagaya.apiKey para no romper
+        // el properties ya desplegado en la máquina de la demo.
+        String apiKey = cfg.getProperty("pagaya.api_key", "").trim();
+        if (apiKey.isEmpty()) apiKey = cfg.getProperty("pagaya.apiKey", "").trim();
         String dbUrl = cfg.getProperty("db.url", "jdbc:postgresql://localhost:5433/tienda_g6").trim();
         String dbUsuario = cfg.getProperty("db.usuario", "pagaya").trim();
         String dbClave = cfg.getProperty("db.clave", "pagaya2026").trim();
@@ -93,7 +96,7 @@ public class TiendaG6 {
             smtpHabilitado = false;
         }
         if (apiKey.isEmpty()) {
-            System.err.println("Falta pagaya.apiKey en tienda-g6.properties (la entrega el docente).");
+            System.err.println("Falta pagaya.api_key en tienda-g6.properties (alias compatible: pagaya.apiKey).");
             System.exit(1);
         }
 
@@ -133,7 +136,7 @@ public class TiendaG6 {
 
         System.out.println("=====================================================");
         System.out.println(" G6 TechStore en http://localhost:" + puerto);
-        System.out.println(" Cobra con PagaYa en " + urlPagaYa + " (" + (pagaYa.disponible() ? "conectado" : "SIN RESPUESTA") + ")");
+        System.out.println(" Cobra con PagaYa en " + pagaYa.urlBase() + " (" + (pagaYa.disponible() ? "conectado" : "SIN RESPUESTA") + ")");
         System.out.println(" Base de datos: " + dbUrl);
         System.out.println(" OTP: " + (smtpHabilitado
                 ? "correo SMTP " + smtpHost + ":" + smtpPuerto + " (consola si falla)"

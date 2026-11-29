@@ -4,11 +4,11 @@ import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } f
 import {
   AlertTriangle, ArrowLeft, Ban, CheckCircle2, ChevronDown, ChevronUp, Clock3,
   LockKeyhole, LogOut, Package, RefreshCw, Search, ShieldCheck, ShoppingBag,
-  TrendingUp, Users,
+  TrendingUp, UserPlus, Users,
 } from 'lucide-react'
 import {
-  fecha, loginAdmin, logoutAdmin, money, obtenerDatosAdmin, obtenerSesionAdmin,
-  type AdminDatos, type AdminPedido,
+  crearClienteAdmin, fecha, loginAdmin, logoutAdmin, money, obtenerDatosAdmin,
+  obtenerSesionAdmin, type AdminDatos, type AdminPedido,
 } from '@/lib/g6-admin-api'
 
 type Pestaña = 'pedidos' | 'clientes' | 'inventario'
@@ -27,6 +27,13 @@ export function AdminPanel() {
   const [filtroEstado, setFiltroEstado] = useState('TODOS')
   const [soloStockBajo, setSoloStockBajo] = useState(false)
   const [pedidoAbierto, setPedidoAbierto] = useState<number | null>(null)
+  const [nuevoNombre, setNuevoNombre] = useState('')
+  const [nuevoTelefono, setNuevoTelefono] = useState('')
+  const [nuevoPin, setNuevoPin] = useState('')
+  const [nuevoEmail, setNuevoEmail] = useState('')
+  const [creandoCliente, setCreandoCliente] = useState(false)
+  const [errorCliente, setErrorCliente] = useState('')
+  const [avisoCliente, setAvisoCliente] = useState('')
 
   const cargarDatos = useCallback(async () => {
     setCargandoDatos(true)
@@ -82,6 +89,29 @@ export function AdminPanel() {
     setErrorDatos('')
   }
 
+  async function crearCliente(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault()
+    setCreandoCliente(true)
+    setErrorCliente('')
+    setAvisoCliente('')
+    try {
+      const cliente = await crearClienteAdmin({
+        nombre: nuevoNombre, telefono: nuevoTelefono, pin: nuevoPin, email: nuevoEmail,
+      })
+      setNuevoNombre('')
+      setNuevoTelefono('')
+      setNuevoPin('')
+      setNuevoEmail('')
+      setBusqueda('')
+      setAvisoCliente(`Cliente ${cliente.nombre} (${cliente.telefono}) registrado.`)
+      await cargarDatos()
+    } catch (error) {
+      setErrorCliente(error instanceof Error ? error.message : 'No se pudo registrar el cliente.')
+    } finally {
+      setCreandoCliente(false)
+    }
+  }
+
   const pedidos = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
     return (datos?.pedidos ?? []).filter((pedido) => {
@@ -95,7 +125,7 @@ export function AdminPanel() {
   const clientes = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
     return (datos?.clientes ?? []).filter((cliente) =>
-      !q || `${cliente.nombre} ${cliente.telefono}`.toLowerCase().includes(q))
+      !q || `${cliente.nombre} ${cliente.telefono} ${cliente.email ?? ''}`.toLowerCase().includes(q))
   }, [datos, busqueda])
 
   const productos = useMemo(() => {
@@ -120,7 +150,7 @@ export function AdminPanel() {
           <div className="admin-login-icon"><LockKeyhole size={24} aria-hidden="true" /></div>
           <span className="section-kicker">ÁREA INTERNA</span>
           <h1>Panel de administración</h1>
-          <p>Consulta pedidos, clientes e inventario. Esta área es de <strong>solo lectura</strong>.</p>
+          <p>Consulta pedidos e inventario y <strong>registra clientes</strong> con su correo para el código OTP.</p>
           <form onSubmit={(evento) => void enviarLogin(evento)} className="admin-login-form">
             <label htmlFor="pinAdmin">PIN de administrador</label>
             <input
@@ -153,7 +183,7 @@ export function AdminPanel() {
   ]
 
   const placeholder = pestaña === 'pedidos' ? 'Buscar pedido, cliente o referencia'
-    : pestaña === 'clientes' ? 'Buscar cliente o teléfono'
+    : pestaña === 'clientes' ? 'Buscar cliente, teléfono o correo'
       : 'Buscar producto, marca o categoría'
 
   return (
@@ -162,7 +192,7 @@ export function AdminPanel() {
         <div className="admin-header-inner">
           <a className="admin-brand" href="/" aria-label="Volver a G6 TechStore"><span className="brand-mark">G6</span><span>G6 <span className="brand-dot">TechStore</span></span></a>
           <div className="admin-header-right">
-            <span className="admin-readonly"><LockKeyhole size={13} aria-hidden="true" /> Solo lectura</span>
+            <span className="admin-readonly"><ShieldCheck size={13} aria-hidden="true" /> CRM interno</span>
             <a className="admin-back-inline" href="/"><ArrowLeft size={14} aria-hidden="true" /> Tienda</a>
             <button className="admin-logout" onClick={() => void salir()}><LogOut size={15} aria-hidden="true" /> Salir</button>
           </div>
@@ -220,6 +250,23 @@ export function AdminPanel() {
             </span>
           </div>
 
+          {pestaña === 'clientes' && (
+            <form className="admin-alta" onSubmit={(evento) => void crearCliente(evento)}>
+              <div className="admin-alta-titulo"><UserPlus size={15} aria-hidden="true" /><strong>Nuevo cliente</strong><span>El correo es opcional; se usa para enviar el código OTP.</span></div>
+              <div className="admin-alta-campos">
+                <label>Nombre<input id="adminNuevoNombre" value={nuevoNombre} onChange={(evento) => setNuevoNombre(evento.target.value)} maxLength={80} required placeholder="Ana Perez" /></label>
+                <label>Teléfono<input id="adminNuevoTelefono" value={nuevoTelefono} onChange={(evento) => setNuevoTelefono(evento.target.value)} inputMode="tel" pattern="[0-9-]{8,9}" required placeholder="60000001" /></label>
+                <label>PIN<input id="adminNuevoPin" type="password" value={nuevoPin} onChange={(evento) => setNuevoPin(evento.target.value)} inputMode="numeric" pattern="[0-9]{4}" autoComplete="new-password" required placeholder="4 dígitos" /></label>
+                <label>Correo electrónico<input id="adminNuevoEmail" type="email" value={nuevoEmail} onChange={(evento) => setNuevoEmail(evento.target.value)} maxLength={100} placeholder="ana@ejemplo.com" /></label>
+                <button id="btnCrearCliente" className="button-primary" type="submit" disabled={creandoCliente}>
+                  {creandoCliente ? 'Registrando…' : 'Registrar cliente'}
+                </button>
+              </div>
+              {errorCliente && <p className="admin-error" role="alert">{errorCliente}</p>}
+              {avisoCliente && <p className="admin-alta-aviso" role="status">{avisoCliente}</p>}
+            </form>
+          )}
+
           <div className="admin-table-wrap">
             {pestaña === 'pedidos' && (
               <table className="admin-table">
@@ -260,13 +307,14 @@ export function AdminPanel() {
 
             {pestaña === 'clientes' && (
               <table className="admin-table">
-                <thead><tr><th>Nombre</th><th>Teléfono</th><th>Registro</th><th>Estado</th></tr></thead>
+                <thead><tr><th>Nombre</th><th>Teléfono</th><th>Correo</th><th>Registro</th><th>Estado</th></tr></thead>
                 <tbody>
-                  {clientes.length === 0 && <tr><td colSpan={4} className="admin-vacio">No hay clientes que coincidan.</td></tr>}
+                  {clientes.length === 0 && <tr><td colSpan={5} className="admin-vacio">No hay clientes que coincidan.</td></tr>}
                   {clientes.map((cliente) => (
                     <tr key={cliente.telefono}>
                       <td>{cliente.nombre}</td>
                       <td className="admin-mono">{cliente.telefono}</td>
+                      <td className="admin-mono">{cliente.email || '—'}</td>
                       <td>{fecha(cliente.creadoEn)}</td>
                       <td><span className="admin-badge estado-activo">Registrado</span></td>
                     </tr>
@@ -298,7 +346,7 @@ export function AdminPanel() {
           </div>
         </section>
 
-        <p className="admin-footnote"><ShieldCheck size={14} aria-hidden="true" /> Panel de solo lectura: no es posible cancelar pedidos ni modificar clientes o productos.</p>
+        <p className="admin-footnote"><ShieldCheck size={14} aria-hidden="true" /> El CRM puede registrar clientes; pedidos y productos son de solo lectura. Reembolsos solo desde la API con sesión admin.</p>
       </main>
     </div>
   )

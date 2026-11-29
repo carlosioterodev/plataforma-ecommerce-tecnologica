@@ -23,7 +23,7 @@ import java.util.Map;
  * Registro y login en dos pasos de los clientes de G6 TechStore.
  *
  * Contrato:
- *   POST /api/clientes                  {nombre, telefono, pin} -> 201 (SOLO admin)
+ *   POST /api/clientes                  {nombre, telefono, pin, email?} -> 201 (SOLO admin)
  *   POST /api/clientes/login           {telefono, pin}         -> 200 {telefono, nombre, creadoEn}
  *   POST /api/clientes/otp/enviar      {telefono, pin, canal?} -> 200 desafío OTP
  *   POST /api/clientes/otp/verificar   {telefono, codigo}      -> 200 + cookie g6_cliente_sesion
@@ -93,9 +93,10 @@ public class ClienteController extends ManejadorBase {
         String nombre = v.texto("nombre", 80);
         String telefono = v.telefono("telefono");
         String pin = v.pin("pin");
+        String email = v.correo("email");   // opcional; destino del OTP por SMTP
         v.terminar();                       // 400 con todos los errores de formato
 
-        Cliente c = servicio.registrar(nombre, telefono, pin);
+        Cliente c = servicio.registrar(nombre, telefono, pin, email);
         return Respuesta.creado(c.aMapa(), p.urlBase() + "/api/clientes/" + c.getTelefono());
     }
 

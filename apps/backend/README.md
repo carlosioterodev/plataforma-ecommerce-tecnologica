@@ -28,6 +28,7 @@ apps/backend/
 │   ├── service/ClienteService        PIN PBKDF2 (120000 iteraciones) + sal
 │   ├── service/OtpService            Login en dos pasos: PIN + código OTP
 │   ├── util/Pbkdf2.java              Hash compartido (clientes y admin.pin)
+│   ├── util/EnviadorCorreoSmtp.java  SMTP puro (STARTTLS/465) para el OTP
 │   ├── util/IdempotenciaPedidos.java Caché TTL de Idempotency-Key del checkout
 │   ├── integracion/PagaYaCliente     ÚNICA clase que habla con PagaYa
 │   ├── repository/PedidoRepository   JDBC sobre PostgreSQL (pedido + líneas + stock)
@@ -42,7 +43,7 @@ apps/backend/
 ├── web/                        Copia del frontend con DEMO_SIN_BACKEND = false
 ├── sql/                        00-crear-base.sql · 01-esquema.sql · 02-inventario.sql
 ├── lib/                        postgresql-42.7.14.jar (driver JDBC)
-├── tienda-g6.properties        Puerto, PagaYa, API Key, PIN admin y base de datos
+├── tienda-g6.properties        Puerto, PagaYa, API Key, PIN admin, SMTP y base de datos
 ├── compilar.sh · iniciar.sh
 ```
 
@@ -86,11 +87,11 @@ psql -h localhost -p 5433 -U pagaya -d tienda_g6 -f sql/02-inventario.sql
 | GET | `/api/pedidos/{id}` | Consultar pedido (verifica el pago en PagaYa) | 200 `{id, estado, monto}` | 404, 429 |
 | GET | `/api/pedidos` | Últimos 100 pedidos (CRM; requiere cookie `g6_admin`) | 200 | 401, 429, 503 |
 | POST | `/api/pedidos/{id}/cancelar` | Admin: anula pendientes o reembolsa pagados. Cliente con cookie `g6_cliente_sesion` o `{telefono, pin}`: solo anula SU pedido `PENDIENTE` | 200 | 400, 401, 403, 404, 409, 429, 503 |
-| POST | `/api/clientes/otp/enviar` | Valida el PIN y emite un código OTP de 6 dígitos (5 min) | 200 `{telefono, canal, expiraEn, dev}` | 400, 401, 429, 503 |
+| POST | `/api/clientes/otp/enviar` | Valida el PIN y emite un código OTP de 6 dígitos (5 min) por correo o consola | 200 `{telefono, canal, entregadoPor, expiraEn, dev}` | 400, 401, 429, 503 |
 | POST | `/api/clientes/otp/verificar` | Verifica el código y fija la cookie `g6_cliente_sesion` (30 min) | 200 cliente + `Set-Cookie` | 400, 401, 429, 503 |
 | GET | `/api/clientes/sesion` · POST `/api/clientes/logout` | Consulta y cierra la sesión del cliente | 200 | 429 |
 
-### CRM de solo lectura
+### CRM (consulta + alta de clientes)
 
 | Método | Ruta | Qué hace | Éxito | Errores |
 | --- | --- | --- | --- | --- |
@@ -116,9 +117,16 @@ responde `429` con `Retry-After`. `admin.pin` acepta texto plano o un hash
 `java -cp tienda-g6.jar pa.ac.unachi.g6.util.Pbkdf2`.
 
 El login de clientes es en dos pasos: PIN + OTP. `otp.dev=true` (modo local del
-script de arranque) devuelve el código en la respuesta y lo imprime en consola;
-en entrega debe ser `false`. Sin proveedor de email/SMS, el código siempre se
-imprime en la consola del servidor; `otp_codigo` guarda solo su hash PBKDF2.
+script de arranque) devuelve el código en la respuesta; en entrega debe ser
+`false`. Con `smtp.habilitado=true` y un cliente con correo, `EnviadorCorreoSmtp`
+envía el código por STARTTLS (587) o TLS implícito (465) con AUTH PLAIN/LOGIN;
+sin SMTP, sin correo o si falla el envío, el código se imprime en la consola del
+servidor (`[OTP]`) para no bloquear la demo. La respuesta incluye
+`entregadoPor: "email" | "log"`. `otp_codigo` guarda solo su hash PBKDF2.
+La plantilla `tienda-g6.properties.example` documenta `smtp.host`, `smtp.puerto`,
+`smtp.usuario`, `smtp.clave` y `smtp.remitente`; los valores reales van en el
+properties ignorado por Git. El correo de cada cliente se registra desde el CRM
+`/admin/` o con `POST /api/clientes` (campo opcional `email`).
 
 El formato único de error es el mismo del contrato de PagaYa
 (`{timestamp, status, error, mensaje, ruta, detalles}`).

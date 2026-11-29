@@ -1,4 +1,4 @@
-"""Verificación del CRM de solo lectura en /admin/.
+"""Verificación del CRM en /admin/ (consulta + alta de clientes).
 
 Uso (con el stack arrancado):
     python scripts/verificacion/verificar_admin.py
@@ -51,8 +51,13 @@ with sync_playwright() as p:
 
     pagina.locator('.admin-tab', has_text='Clientes').click()
     print('clientes en tabla:', pagina.locator('.admin-table tbody tr').count())
+    print('formulario de alta visible:', pagina.locator('#btnCrearCliente').is_visible())
+    print('campo correo en alta visible:', pagina.locator('#adminNuevoEmail').is_visible())
+    print('columna correo visible:', pagina.locator('.admin-table th', has_text='Correo').count() == 1)
     pagina.locator('.admin-search input').fill('60000001')
     print('clientes tras buscar 60000001:', pagina.locator('.admin-table tbody tr').count())
+    print('correo del cliente de prueba visible:',
+          pagina.get_by_text('ana.perez@test.pa', exact=True).count() > 0)
 
     pagina.locator('.admin-tab', has_text='Inventario').click()
     pagina.locator('.admin-search input').fill('')

@@ -4,6 +4,7 @@ import pa.ac.unachi.g6.exception.NoAutorizadoException;
 import pa.ac.unachi.g6.model.Cliente;
 import pa.ac.unachi.g6.model.OtpCodigo;
 import pa.ac.unachi.g6.repository.OtpRepository;
+import pa.ac.unachi.g6.util.EnviadorCorreoSmtp;
 import pa.ac.unachi.g6.util.Json;
 import pa.ac.unachi.g6.util.Pbkdf2;
 
@@ -21,9 +22,11 @@ import java.util.Map;
  * Segundo paso: el cliente envía teléfono y código; se compara el hash, se
  * consume el código de forma atómica y el controlador emite una cookie opaca.
  *
- * El modo dev (otp.dev=true) añade el código a la respuesta y lo imprime en la
- * consola para poder probar el flujo sin proveedor de email/SMS. Con el flag
- * apagado el código SOLO se imprime en la consola del servidor.
+ * Entrega (Fase 2B): si SMTP está habilitado y el cliente tiene correo, se envía
+ * un email HTML/texto de marca. Si SMTP está apagado, el cliente no tiene correo
+ * o el envío falla, el código se imprime en la consola del servidor para que la
+ * demo nunca se bloquee. El modo dev (otp.dev=true) además lo añade a la
+ * respuesta. La respuesta indica siempre entregadoPor = "email" o "log".
  */
 public class OtpService {
 
@@ -35,11 +38,18 @@ public class OtpService {
     private final ClienteService clientes;
     private final OtpRepository repo;
     private final boolean dev;
+    private final EnviadorCorreoSmtp correo;
 
     public OtpService(ClienteService clientes, OtpRepository repo, boolean dev) {
+        this(clientes, repo, dev, null);
+    }
+
+    public OtpService(ClienteService clientes, OtpRepository repo, boolean dev,
+                      EnviadorCorreoSmtp correo) {
         this.clientes = clientes;
         this.repo = repo;
         this.dev = dev;
+        this.correo = correo;
     }
 
     /** Valida el PIN, emite el OTP y devuelve el estado del desafío. */
@@ -52,17 +62,41 @@ public class OtpService {
         repo.insertar(cliente.getTelefono(), canal,
                 Pbkdf2.hash(codigo, sal, Pbkdf2.ITERACIONES), sal, expira);
 
-        System.out.printf("[OTP] cliente %s · canal %s · expira %s · código %s%n",
-                cliente.getTelefono(), canal, expira.withNano(0), codigo);
+        String expiraTexto = expira.withNano(0).toString();
+        String entregadoPor = entregar(cliente, canal, codigo, expiraTexto);
 
         Map<String, Object> respuesta = Json.mapa(
                 "telefono", cliente.getTelefono(),
                 "nombre", cliente.getNombre(),
                 "canal", canal,
-                "expiraEn", expira.withNano(0).toString(),
+                "entregadoPor", entregadoPor,
+                "expiraEn", expiraTexto,
                 "dev", dev);
         if (dev) respuesta.put("codigo", codigo);
         return respuesta;
+    }
+
+    /** Email cuando hay SMTP y correo; consola en cualquier otro caso o fallo. */
+    private String entregar(Cliente cliente, String canal, String codigo, String expiraTexto) {
+        String email = cliente.getEmail();
+        boolean porEmail = correo != null && correo.estaHabilitado()
+                && "email".equalsIgnoreCase(canal)
+                && email != null && !email.trim().isEmpty();
+        if (porEmail) {
+            try {
+                correo.enviarCodigo(email, cliente.getNombre(), codigo, expiraTexto);
+                System.out.printf("[OTP] cliente %s · código entregado por correo a %s%n",
+                        cliente.getTelefono(), email);
+                return "email";
+            } catch (Exception error) {
+                // Nunca imprimimos la clave SMTP; solo el tipo de fallo.
+                System.err.printf("[OTP] SMTP no disponible (%s): %s · usando consola%n",
+                        error.getClass().getSimpleName(), EnviadorCorreoSmtp.detalleSeguro(error));
+            }
+        }
+        System.out.printf("[OTP] cliente %s · canal %s · expira %s · código %s%n",
+                cliente.getTelefono(), canal, expiraTexto, codigo);
+        return "log";
     }
 
     /** Verifica el código. Éxito: devuelve el cliente. Fallo: 401. */

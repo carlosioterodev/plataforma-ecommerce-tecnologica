@@ -62,17 +62,20 @@ solo desde el CRM con la cookie de administrador.
 
 | Método | Ruta | Cuerpo | Respuesta de éxito | Errores propios |
 | --- | --- | --- | --- | --- |
-| POST | `/api/clientes` | cookie `g6_admin` + `{nombre, telefono, pin}` | `201 {telefono, nombre, creadoEn}` + `Location` | `400` formato (PIN de 4 dígitos); `401` sin sesión admin; `409` teléfono repetido; `429`; `503` BD |
+| POST | `/api/clientes` | cookie `g6_admin` + `{nombre, telefono, pin, email?}` | `201 {telefono, nombre, email, creadoEn}` + `Location` | `400` formato (PIN de 4 dígitos, correo válido); `401` sin sesión admin; `409` teléfono o correo repetidos; `429`; `503` BD |
 | POST | `/api/clientes/login` | `{telefono, pin}` | `200` cliente sin credenciales (sin cookie; compatibilidad) | `400` formato; `401` teléfono o PIN incorrectos; `429` tras 5 intentos/minuto |
-| POST | `/api/clientes/otp/enviar` | `{telefono, pin, canal?}` (`canal` = `email` por defecto o `sms`) | `200 {telefono, nombre, canal, expiraEn, dev}` + `codigo` solo si `otp.dev=true` | `400` formato; `401` PIN incorrecto; `429` tras 5 intentos/minuto; `503` BD |
+| POST | `/api/clientes/otp/enviar` | `{telefono, pin, canal?}` (`canal` = `email` por defecto o `sms`) | `200 {telefono, nombre, canal, entregadoPor, expiraEn, dev}` + `codigo` solo si `otp.dev=true` | `400` formato; `401` PIN incorrecto; `429` tras 5 intentos/minuto; `503` BD |
 | POST | `/api/clientes/otp/verificar` | `{telefono, codigo}` (6 dígitos) | `200 {autenticado:true, telefono, nombre, creadoEn}` + `Set-Cookie: g6_cliente_sesion=<token>; HttpOnly; SameSite=Strict; Max-Age=1800` | `400` formato; `401` código incorrecto, agotado o reutilizado; `429`; `503` BD |
 | GET | `/api/clientes/sesion` | cookie `g6_cliente_sesion` | `200 {autenticado, telefono}` | `429`; `503` |
 | POST | `/api/clientes/logout` | cookie `g6_cliente_sesion` | `200 {autenticado:false}` + cookie expirada | `429` |
 | GET | `/api/clientes/{telefono}` | cookie `g6_admin` | `200` cliente sin credenciales (CRM) | `401` sin sesión admin; `404` inexistente; `429`; `503` |
 | GET | `/api/clientes` | cookie `g6_admin` | `200` últimos 100 clientes (CRM) | `401` sin sesión admin; `429`; `503` |
 
-El alta de clientes **solo la hace el administrador**. El kit siembra la cuenta
-de prueba (`60000001` / `Ana Perez`) directamente por SQL en
+El alta de clientes **solo la hace el administrador**, desde el formulario del
+panel `/admin/` (pestaña Clientes) o llamando a esta ruta con la cookie `g6_admin`.
+El correo es opcional y aparece en la tabla del CRM junto al teléfono; es el
+destino del código OTP. El kit siembra la cuenta de prueba (`60000001` /
+`Ana Perez`, `ana.perez@test.pa`) directamente por SQL en
 `scripts/arrancar-todo.sh reset`, sin llamar a esta ruta.
 
 El PIN se guarda como hash **PBKDF2-HMAC-SHA256** con sal aleatoria de 16 bytes
@@ -95,11 +98,22 @@ modal de cobro sigue aceptando `{telefono, pin}` y la tienda verificada no cambi
 La columna opcional `cliente.email` y la tabla `otp_codigo` se crean con
 `IF NOT EXISTS` en `sql/01-esquema.sql`.
 
-No hay proveedor de email/SMS en el kit: `otp.dev=true` (lo activa
-`scripts/arrancar-todo.sh` en modo local) devuelve el código en la respuesta y
-siempre se imprime en la consola del servidor. En la entrega `otp.dev=false` y
-el código **solo** se imprime en la consola: hay que integrar un proveedor real
-antes de usar esta ruta con clientes.
+**Entrega del código (Fase 2B).** `entregadoPor` describe lo que pasó realmente:
+- `email`: con `smtp.habilitado=true`, `canal=email` y correo en el cliente, se
+  envía un mensaje MIME `multipart/alternative` (texto + HTML de G6 TechStore)
+  con el código de 6 dígitos. El cliente SMTP es Java puro (JDK sockets):
+  STARTTLS en 587/25, TLS implícito en 465, AUTH PLAIN o LOGIN. No hay
+  dependencias nuevas y la clave SMTP nunca se escribe en logs.
+- `log`: con SMTP apagado, sin correo en el cliente, con `canal=sms` (no hay
+  proveedor SMS) o si el envío falla, el código se imprime en la consola del
+  servidor con el prefijo `[OTP]`. Así una demo nunca queda bloqueada por
+  firewall, red o credenciales.
+
+Configuración en `tienda-g6.properties`: `smtp.habilitado`, `smtp.host`,
+`smtp.puerto`, `smtp.usuario`, `smtp.clave` y `smtp.remitente` (plantilla sin
+secretos en `tienda-g6.properties.example`). `otp.dev=true` (modo local) además
+devuelve el código en la respuesta para probar sin correo; en entrega debe ser
+`false`. La caída al log no cambia el contrato ni invalida el código.
 
 En la web, «Iniciar sesión» vive en la **cabecera**, visible sin abrir el
 carrito; las cuentas las crea el administrador y el modal pide primero el PIN y
@@ -108,9 +122,10 @@ activa (`g6Cliente` en `localStorage`); si no la hay, muestra un aviso y abre el
 modal. El modal de cobro pide de nuevo el PIN para autorizar «Cancelar cobro»:
 el navegador nunca lo guarda.
 
-### CRM de solo lectura (`/admin/`)
+### CRM (`/admin/`)
 
-El panel está en el mismo export estático (`/admin/index.html`) y solo consulta datos.
+El panel está en el mismo export estático (`/admin/index.html`): consulta datos
+y permite dar de alta clientes con nombre, teléfono, PIN y correo opcional.
 La autenticación es **del servidor**: el PIN se compara con `admin.pin` (properties,
 ignorado por Git) y la respuesta fija una cookie opaca `g6_admin` con `HttpOnly`,
 `SameSite=Strict` y 8 horas de validez. El navegador no guarda el PIN ni el token.
@@ -132,7 +147,9 @@ está limitado a 5 intentos por minuto e IP (429 + `Retry-After`).
 `resumen` = `{pedidos, pagados, pendientes, cancelados, clientes, productos,
 ingresos, stockBajo, reservado}`; `ingresos` suma solo pedidos `PAGADO`. Cada pedido
 incluye además `telefono, nombre, descripcion, detalle` además de los campos de
-`GET /api/pedidos/{id}`. No existe ninguna ruta del CRM para modificar datos.
+`GET /api/pedidos/{id}`. Cada cliente incluye `telefono, nombre, email, creadoEn`.
+No hay rutas para modificar pedidos ni productos; el alta de clientes usa
+`POST /api/clientes` con la cookie `g6_admin`.
 
 ### Reglas propias de G6 (inventario)
 

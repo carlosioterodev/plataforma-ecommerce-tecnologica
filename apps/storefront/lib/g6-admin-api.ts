@@ -33,6 +33,7 @@ export type AdminPedido = {
 export type AdminCliente = {
   telefono: string
   nombre: string
+  email?: string | null
   creadoEn?: string
   [clave: string]: unknown
 }
@@ -106,6 +107,25 @@ export async function logoutAdmin(): Promise<void> {
 export async function obtenerDatosAdmin(): Promise<AdminDatos> {
   const respuesta = await fetch(urlApi('/api/admin/datos'), opciones('GET'))
   return leerJson<AdminDatos>(respuesta)
+}
+
+/** Alta de clientes del CRM: el correo es opcional y es el destino del OTP. */
+export async function crearClienteAdmin(datos: {
+  nombre: string
+  telefono: string
+  pin: string
+  email?: string
+}): Promise<AdminCliente> {
+  const respuesta = await fetch(urlApi('/api/clientes'), {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ...datos,
+      ...(datos.email?.trim() ? { email: datos.email.trim() } : {}),
+    }),
+  })
+  return leerJson<AdminCliente>(respuesta)
 }
 
 export function money(valor: number | string | undefined): string {

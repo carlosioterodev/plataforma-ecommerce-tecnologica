@@ -37,19 +37,24 @@ public class ClienteRepository {
 
     /** Alta del cliente. Un teléfono repetido es conflicto (409), no error 500. */
     public Cliente insertar(Cliente c, String pinHash, String salt) {
-        String sql = "INSERT INTO cliente (telefono, nombre, pin_hash, salt) "
-                + "VALUES (?, ?, ?, ?) RETURNING creado_en";
+        String sql = "INSERT INTO cliente (telefono, nombre, email, pin_hash, salt) "
+                + "VALUES (?, ?, ?, ?, ?) RETURNING creado_en";
         try (Connection con = conectar(); PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setString(1, c.getTelefono());
             ps.setString(2, c.getNombre());
-            ps.setString(3, pinHash);
-            ps.setString(4, salt);
+            ps.setString(3, c.getEmail());
+            ps.setString(4, pinHash);
+            ps.setString(5, salt);
             try (ResultSet rs = ps.executeQuery()) {
                 String creado = rs.next() ? fecha(rs.getTimestamp("creado_en")) : null;
-                return new Cliente(c.getTelefono(), c.getNombre(), creado);
+                return new Cliente(c.getTelefono(), c.getNombre(), c.getEmail(), creado, null, null);
             }
         } catch (SQLException e) {
             if ("23505".equals(e.getSQLState())) {
+                String detalle = e.getMessage() == null ? "" : e.getMessage();
+                if (detalle.contains("email")) {
+                    throw new ConflictoException("Ya existe un cliente registrado con ese correo");
+                }
                 throw new ConflictoException("Ya existe un cliente registrado con el teléfono " + c.getTelefono());
             }
             throw new ServicioNoDisponibleException("No se pudo registrar el cliente", e);
@@ -71,13 +76,13 @@ public class ClienteRepository {
 
     /** Devuelve el cliente con hash y sal para verificar el PIN, o null si no existe. */
     public Cliente buscar(String telefono) {
-        String sql = "SELECT telefono, nombre, pin_hash, salt, creado_en FROM cliente WHERE telefono = ?";
+        String sql = "SELECT telefono, nombre, email, pin_hash, salt, creado_en FROM cliente WHERE telefono = ?";
         try (Connection con = conectar(); PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setString(1, telefono);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) return null;
                 return new Cliente(rs.getString("telefono"), rs.getString("nombre"),
-                        fecha(rs.getTimestamp("creado_en")),
+                        rs.getString("email"), fecha(rs.getTimestamp("creado_en")),
                         rs.getString("pin_hash"), rs.getString("salt"));
             }
         } catch (SQLException e) {
@@ -87,12 +92,12 @@ public class ClienteRepository {
 
     public List<Cliente> listar() {
         List<Cliente> lista = new ArrayList<Cliente>();
-        String sql = "SELECT telefono, nombre, creado_en FROM cliente ORDER BY creado_en DESC LIMIT 100";
+        String sql = "SELECT telefono, nombre, email, creado_en FROM cliente ORDER BY creado_en DESC LIMIT 100";
         try (Connection con = conectar(); PreparedStatement ps = con.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 lista.add(new Cliente(rs.getString("telefono"), rs.getString("nombre"),
-                        fecha(rs.getTimestamp("creado_en"))));
+                        rs.getString("email"), fecha(rs.getTimestamp("creado_en")), null, null));
             }
         } catch (SQLException e) {
             throw new ServicioNoDisponibleException("No se pudo listar los clientes", e);

@@ -105,6 +105,19 @@ public class Validador {
         return texto(campo, maximo);
     }
 
+    /** Correo opcional del cliente (destino del OTP). Vacío equivale a no tenerlo. */
+    public String correo(String campo) {
+        if (!json.containsKey(campo) || json.get(campo) == null) return null;
+        Object v = json.get(campo);
+        String c = v instanceof String ? ((String) v).trim() : null;
+        if (c == null || c.isEmpty()) return null;
+        if (c.length() > 100 || !c.matches("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")) {
+            errores.add(campo + ": debe ser un correo válido (ej. ana@ejemplo.com)");
+            return null;
+        }
+        return c;
+    }
+
     /** Lanza 400 con todos los errores de formato acumulados, si los hay. */
     public void terminar() {
         if (!errores.isEmpty()) {

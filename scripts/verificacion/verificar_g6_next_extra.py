@@ -1,18 +1,29 @@
 """Verificación extra del storefront G6 (Playwright) + comprobaciones de API.
 
-Comprueba que el alta de clientes es solo admin, que la cancelación del
-cliente exige credenciales propias, el login en dos pasos (PIN + OTP) y el
-flujo de compra en la web.
+Comprueba que el alta de clientes es solo admin (y acepta correo), que la
+cancelación del cliente exige credenciales propias, el login en dos pasos
+(PIN + OTP), la entrega/fallback del OTP y el flujo de compra en la web.
 """
 
 import json
 import urllib.error
 import urllib.request
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+KIT = Path(__file__).resolve().parents[2]
+PROPS = KIT / 'apps' / 'backend' / 'tienda-g6.properties'
 URL = 'http://localhost:8085/'
 API = 'http://localhost:8085'
 errores = []
+
+PIN_ADMIN = ''
+for _linea in PROPS.read_text(encoding='utf-8').splitlines():
+    if _linea.strip().startswith('admin.pin='):
+        PIN_ADMIN = _linea.split('=', 1)[1].strip()
+SMTP_HABILITADO = any(
+    linea.strip() == 'smtp.habilitado=true'
+    for linea in PROPS.read_text(encoding='utf-8').splitlines())
 
 
 def api(metodo, ruta, cuerpo=None, cabeceras=None, con_cabeceras=False):
@@ -84,6 +95,32 @@ estado, _ = api('POST', '/api/clientes/otp/verificar',
                 {'telefono': '60000001', 'codigo': codigo}, ip(14))
 comprobar('11) OTP reutilizado', estado, 401)
 
+# Fase 2B: el desafío declara la entrega real y cae al log sin SMTP.
+comprobar('12) entregadoPor presente', desafio.get('entregadoPor') in ('email', 'log'), True)
+if SMTP_HABILITADO:
+    comprobar('13) entrega con SMTP configurado', desafio.get('entregadoPor') in ('email', 'log'), True)
+else:
+    comprobar('13) fallback a log sin SMTP', desafio.get('entregadoPor'), 'log')
+
+# El CRM registra clientes con correo y lo devuelve en la consulta admin.
+if PIN_ADMIN and not PIN_ADMIN.startswith('pbkdf2$'):
+    estado, _, cabeceras = api('POST', '/api/admin/login', {'pin': PIN_ADMIN}, con_cabeceras=True)
+    admin = cabeceras.get('set-cookie', '').split(';')[0]
+    comprobar('14) login admin para alta', estado, 200)
+    estado, cliente = api('POST', '/api/clientes',
+                          {'nombre': 'Prueba Correo', 'telefono': '60000002',
+                           'pin': '4321', 'email': 'prueba.correo@test.pa'},
+                          {'Cookie': admin})
+    if estado == 409:
+        estado, cliente = api('GET', '/api/clientes/60000002', None, {'Cookie': admin})
+    comprobar('15) alta cliente con email', estado in (200, 201), True)
+    comprobar('16) email en la respuesta', cliente.get('email'), 'prueba.correo@test.pa')
+    estado, lista = api('GET', '/api/clientes', None, {'Cookie': admin})
+    visibles = [c for c in lista if c.get('telefono') == '60000002' and c.get('email')]
+    comprobar('17) email visible en listado admin', len(visibles), 1)
+else:
+    print('14-17) alta con correo omitida: admin.pin no es texto plano')
+
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
     page = browser.new_page(viewport={'width': 1440, 'height': 900})
@@ -94,7 +131,7 @@ with sync_playwright() as p:
     page.reload(wait_until='networkidle')
 
     # Alta pública eliminada: la cabecera solo ofrece inicio de sesión.
-    print('12) cabecera:', page.locator('#estadoCliente').inner_text(),
+    print('18) cabecera:', page.locator('#estadoCliente').inner_text(),
           '| pestaña crear cuenta:', page.get_by_role('tab', name='Crear cuenta').count())
     page.locator('#btnRegistrar').click()
     page.locator('#campoTelefonoCuenta').fill('60000001')
@@ -106,24 +143,24 @@ with sync_playwright() as p:
     page.locator('#campoOtp').fill(page.locator('#codigoDev').inner_text())
     page.locator('#btnEnviarCuenta').click()
     page.wait_for_selector('#estadoCliente:has-text("Ana Perez")')
-    print('13) login en dos pasos:', page.locator('#estadoCliente').inner_text(),
+    print('19) login en dos pasos:', page.locator('#estadoCliente').inner_text(),
           '| storage:', page.evaluate("localStorage.getItem('g6Cliente')"))
 
     page.locator('.product-card .add-button').first.click()
     page.locator('#btnPagarMonto').click()
     page.wait_for_selector('.pago-card')
     page.wait_for_timeout(600)
-    print('14) reservado:', page.locator('.product-card .stock-line').first.inner_text())
+    print('20) reservado:', page.locator('.product-card .stock-line').first.inner_text())
 
     # El PIN no se guardó en el navegador: se pide de nuevo para autorizar la cancelación.
     page.locator('#campoPinCancelar').fill('1234')
     page.get_by_role('button', name='Cancelar cobro').click()
     page.wait_for_selector('.pago-cancelado')
-    print('15) cancelado:', page.locator('.pago-estado p').inner_text())
+    print('21) cancelado:', page.locator('.pago-estado p').inner_text())
     page.get_by_role('button', name='Cerrar', exact=True).click()
     page.wait_for_timeout(800)
-    print('16) stock liberado:', page.locator('.product-card .stock-line').first.inner_text())
-    print('17) carrito tras cancelar:', page.evaluate("localStorage.getItem('g6_techstore_carrito')"))
+    print('22) stock liberado:', page.locator('.product-card .stock-line').first.inner_text())
+    print('23) carrito tras cancelar:', page.evaluate("localStorage.getItem('g6_techstore_carrito')"))
     browser.close()
 
 print('errores:', errores)

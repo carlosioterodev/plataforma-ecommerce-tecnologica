@@ -38,6 +38,20 @@ db.clave=CAMBIAR-CLAVE-LOCAL
 admin.pin=CAMBIAR-PIN-ADMIN
 
 # Login en dos pasos del cliente (PIN + OTP). Con otp.dev=true el código se
-# devuelve en la respuesta de /api/clientes/otp/enviar para probar sin email/SMS;
-# siempre se imprime en la consola del servidor. DEJAR EN false EN LA ENTREGA.
+# devuelve en la respuesta de /api/clientes/otp/enviar para probar el flujo;
+# DEJAR EN false EN LA ENTREGA. Con SMTP apagado (o si falla) el código siempre
+# se imprime en la consola del servidor: la demo no depende de la red.
 otp.dev=false
+
+# Entrega real del OTP por correo (Fase 2B). Con habilitado=true y un cliente
+# con email, se envía un email HTML/texto con el código de 6 dígitos.
+#   - Puerto 587 (u otros): STARTTLS obligatorio; 465: TLS implícito.
+#   - usuario/clave: déjalos vacíos si el relay no pide autenticación.
+#   - Usa una "contraseña de aplicación", nunca la clave principal del correo.
+# Los valores reales van SOLO en tienda-g6.properties (ignorado por Git).
+smtp.habilitado=false
+smtp.host=smtp.ejemplo.com
+smtp.puerto=587
+smtp.usuario=CAMBIAR-USUARIO-CORREO
+smtp.clave=CAMBIAR-CLAVE-DE-APLICACION
+smtp.remitente=tienda@ejemplo.com

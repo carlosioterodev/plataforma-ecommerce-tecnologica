@@ -28,8 +28,13 @@ public class ClienteService {
 
     /** Alta de un cliente. El controlador ya validó nombre, teléfono y PIN. */
     public Cliente registrar(String nombre, String telefono, String pin) {
+        return registrar(nombre, telefono, pin, null);
+    }
+
+    /** Alta con correo opcional: es el destino del código OTP cuando SMTP está activo. */
+    public Cliente registrar(String nombre, String telefono, String pin, String email) {
         String sal = Pbkdf2.nuevaSalHex();
-        return repo.insertar(new Cliente(telefono, nombre, null),
+        return repo.insertar(new Cliente(telefono, nombre, email, null, null, null),
                 Pbkdf2.hash(pin, sal, Pbkdf2.ITERACIONES), sal);
     }
 

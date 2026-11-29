@@ -12,6 +12,8 @@
 #   --ip IP       IP/host de la PagaYa del docente (modo entrega)
 #   --api-key KEY API Key del comercio (modo entrega; si no, se pide oculta)
 #   G6_ADMIN_PIN  PIN del CRM /admin/ (si no, se pide oculta la primera vez)
+#   G6_SMTP_HABILITADO=true  activa el correo OTP (host/clave en tienda-g6.properties;
+#                 si falla, el código se imprime en consola y la demo sigue)
 #   --no-compile  reutilizar el jar existente
 #   --no-build-frontend  reutilizar apps/storefront/out/ existente
 # =====================================================================
@@ -57,7 +59,7 @@ leer_propiedad() {
 }
 
 usage() {
-  sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -84,12 +86,14 @@ backup_properties() {
   fi
 }
 
-# Reescribe puerto / URL / API Key / PIN admin / modo OTP conservando el resto.
+# Reescribe puerto / URL / API Key / PIN admin / OTP / SMTP conservando el resto.
+# El único valor SMTP que puede forzarse desde aquí es el flag booleano (env);
+# host, puerto, usuario, clave y remitente se leen del properties ignorado por Git.
 write_properties() {
-  local puerto="$1" url="$2" key="${3:-}" pin="${4:-}" otpdev="${5:-false}"
-  python3 - "$PROPS" "$puerto" "$url" "$key" "$pin" "$otpdev" <<'PY'
+  local puerto="$1" url="$2" key="${3:-}" pin="${4:-}" otpdev="${5:-false}" smtphab="${6:-}"
+  python3 - "$PROPS" "$puerto" "$url" "$key" "$pin" "$otpdev" "$smtphab" <<'PY'
 import pathlib, re, sys
-ruta, puerto, url, clave, pin, otpdev = sys.argv[1:7]
+ruta, puerto, url, clave, pin, otpdev, smtphab = sys.argv[1:8]
 p = pathlib.Path(ruta)
 lineas = p.read_text(encoding="utf-8").splitlines()
 salida, vistos = [], set()
@@ -107,6 +111,8 @@ for linea in lineas:
             salida.append("admin.pin=" + pin); vistos.add(k); continue
         if k == "otp.dev":
             salida.append("otp.dev=" + otpdev); vistos.add(k); continue
+        if k == "smtp.habilitado" and smtphab:
+            salida.append("smtp.habilitado=" + smtphab); vistos.add(k); continue
     salida.append(linea)
 for k, v in [("puerto", puerto), ("pagaya.url", url)]:
     if k not in vistos:
@@ -116,6 +122,8 @@ for k, v in [("pagaya.apiKey", clave), ("admin.pin", pin)]:
         salida.append(k + "=" + v)
 if "otp.dev" not in vistos:
     salida.append("otp.dev=" + otpdev)
+if smtphab and "smtp.habilitado" not in vistos:
+    salida.append("smtp.habilitado=" + smtphab)
 p.write_text("\n".join(salida) + "\n", encoding="utf-8")
 PY
 }
@@ -147,7 +155,7 @@ configure_local() {
   fi
   local pin
   pin="$(obtener_pin_admin)"
-  write_properties "8085" "http://localhost:8090" "" "$pin" "true"
+  write_properties "8085" "http://localhost:8090" "" "$pin" "true" "${G6_SMTP_HABILITADO:-}"
   cp "$PROPS" "$BACKUP"   # conserva el PIN elegido para futuros arranques
   (cd "$KIT" && python3 scripts/preparar-entrega.py --local >/dev/null)
   PUERTO=8085
@@ -171,11 +179,14 @@ configure_entrega() {
   [ -n "$API_KEY" ] || die "Falta la API Key"
   local pin
   pin="$(obtener_pin_admin)"
-  write_properties "8081" "$PAGA_BASE" "$API_KEY" "$pin" "false"
+  write_properties "8081" "$PAGA_BASE" "$API_KEY" "$pin" "false" "${G6_SMTP_HABILITADO:-}"
   cp "$PROPS" "$BACKUP"   # conserva el PIN elegido para futuros arranques
   (cd "$KIT" && python3 scripts/preparar-entrega.py --entrega >/dev/null)
   PUERTO=8081
   say "API Key configurada en el servidor (oculta, no se imprime)"
+  if [ "$(leer_propiedad "$PROPS" smtp.habilitado)" != "true" ]; then
+    warn "OTP por consola: configura smtp.* (o G6_SMTP_HABILITADO=true) para envío real"
+  fi
 }
 
 wait_http() {
@@ -276,12 +287,18 @@ start_backend() {
 }
 
 show_urls() {
+  local otp_entrega
+  if [ "$(leer_propiedad "$PROPS" smtp.habilitado)" = "true" ]; then
+    otp_entrega="correo SMTP (consola si falla)"
+  else
+    otp_entrega="log del servidor"
+  fi
   cat <<EOF
 
   URL útiles
   ----------
   Tienda G6             http://localhost:$PUERTO/
-  CRM (solo lectura)    http://localhost:$PUERTO/admin/   [PIN configurado en el servidor]
+  CRM (alta clientes)   http://localhost:$PUERTO/admin/   [PIN configurado en el servidor]
   Salud backend         http://localhost:$PUERTO/api/salud
   Catálogo              http://localhost:$PUERTO/api/productos
   Pedidos (admin)       http://localhost:$PUERTO/api/pedidos
@@ -289,7 +306,8 @@ show_urls() {
   Billetera             $PAGA_BASE/billetera
   BD propia             localhost:5433 / tienda_g6 (pagaya / pagaya2026)
 
-  Cuenta de prueba: 60000001 · PIN 1234
+  Cuenta de prueba: 60000001 · PIN 1234 · ana.perez@test.pa
+  Código OTP:       $otp_entrega
   Para detener:     $0 stop
   Para limpiar:     $0 reset
 EOF
@@ -322,7 +340,7 @@ do_start() {
 
 do_status() {
   if [ -f "$PROPS" ]; then
-    grep -E '^(puerto|pagaya\.url|db\.url)=' "$PROPS" || true
+    grep -E '^(puerto|pagaya\.url|db\.url|smtp\.habilitado)=' "$PROPS" || true
   else
     warn "No existe $PROPS"
   fi

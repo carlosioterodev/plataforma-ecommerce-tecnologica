@@ -15,6 +15,7 @@ import pa.ac.unachi.g6.repository.PedidoRepository;
 import pa.ac.unachi.g6.service.ClienteService;
 import pa.ac.unachi.g6.service.OtpService;
 import pa.ac.unachi.g6.service.PedidoService;
+import pa.ac.unachi.g6.util.EnviadorCorreoSmtp;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -74,6 +75,23 @@ public class TiendaG6 {
         // Modo dev del OTP: devuelve el código en la respuesta para poder probar
         // el login en dos pasos sin proveedor de email/SMS. Nunca activar en entrega.
         boolean otpDev = Boolean.parseBoolean(cfg.getProperty("otp.dev", "false").trim());
+        // Correo del código OTP (Fase 2B). SMTP deshabilitado => el código sigue
+        // imprimiéndose en la consola, así que la demo nunca depende de la red.
+        boolean smtpHabilitado = Boolean.parseBoolean(cfg.getProperty("smtp.habilitado", "false").trim());
+        String smtpHost = cfg.getProperty("smtp.host", "").trim();
+        int smtpPuerto;
+        try {
+            smtpPuerto = Integer.parseInt(cfg.getProperty("smtp.puerto", "587").trim());
+        } catch (NumberFormatException e) {
+            smtpPuerto = 587;
+        }
+        String smtpUsuario = cfg.getProperty("smtp.usuario", "").trim();
+        String smtpClave = cfg.getProperty("smtp.clave", "").trim();
+        String smtpRemitente = cfg.getProperty("smtp.remitente", "").trim();
+        if (smtpHabilitado && (smtpHost.isEmpty() || smtpRemitente.isEmpty())) {
+            System.err.println("SMTP habilitado sin smtp.host o smtp.remitente: el OTP caerá al log del servidor.");
+            smtpHabilitado = false;
+        }
         if (apiKey.isEmpty()) {
             System.err.println("Falta pagaya.apiKey en tienda-g6.properties (la entrega el docente).");
             System.exit(1);
@@ -91,7 +109,9 @@ public class TiendaG6 {
 
         // Login en dos pasos del cliente: PIN + OTP -> cookie g6_cliente_sesion.
         OtpRepository repoOtp = new OtpRepository(dbUrl, dbUsuario, dbClave);
-        OtpService otp = new OtpService(clientes, repoOtp, otpDev);
+        EnviadorCorreoSmtp correo = new EnviadorCorreoSmtp(
+                smtpHabilitado, smtpHost, smtpPuerto, smtpUsuario, smtpClave, smtpRemitente);
+        OtpService otp = new OtpService(clientes, repoOtp, otpDev, correo);
         SesionCliente sesionesCliente = new SesionCliente();
 
         // Sesiones opacas del panel de administración (/admin/).
@@ -115,6 +135,9 @@ public class TiendaG6 {
         System.out.println(" G6 TechStore en http://localhost:" + puerto);
         System.out.println(" Cobra con PagaYa en " + urlPagaYa + " (" + (pagaYa.disponible() ? "conectado" : "SIN RESPUESTA") + ")");
         System.out.println(" Base de datos: " + dbUrl);
+        System.out.println(" OTP: " + (smtpHabilitado
+                ? "correo SMTP " + smtpHost + ":" + smtpPuerto + " (consola si falla)"
+                : "log del servidor (SMTP deshabilitado)"));
         System.out.println(" Ctrl+C para detener");
         System.out.println("=====================================================");
     }

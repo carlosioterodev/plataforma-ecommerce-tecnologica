@@ -346,7 +346,9 @@ export function Storefront() {
         setPin('') // el PIN no permanece en el navegador
         setOtpPendiente(true)
         setCodigoDev(desafio.codigo ?? '')
-        setCuentaAviso(`Código enviado por ${desafio.canal === 'sms' ? 'SMS' : 'correo'}.`)
+        setCuentaAviso(desafio.entregadoPor === 'email'
+          ? 'Código enviado a tu correo G6. Revisa también la carpeta de spam.'
+          : 'Modo demostración: el código quedó en la consola del servidor.')
         return
       }
       const datos = await verificarCodigo({ telefono: telefono.trim(), codigo: codigoOtp })

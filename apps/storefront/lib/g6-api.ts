@@ -20,6 +20,7 @@ export type G6Producto = {
 export type ClienteSesion = {
   telefono: string
   nombre: string
+  email?: string | null
   creadoEn?: string
 }
 
@@ -27,6 +28,8 @@ export type DesafioOtp = {
   telefono: string
   nombre: string
   canal: 'email' | 'sms' | string
+  /** Cómo se entregó realmente el código: correo SMTP o consola del servidor. */
+  entregadoPor?: 'email' | 'log' | string
   expiraEn: string
   dev: boolean
   /** Solo presente cuando el servidor se arranca con otp.dev=true. */

@@ -3,6 +3,7 @@ package pa.ac.unachi.g6.controller;
 import pa.ac.unachi.g6.exception.ApiException;
 import pa.ac.unachi.g6.exception.DatosInvalidosException;
 import pa.ac.unachi.g6.exception.NoAutorizadoException;
+import pa.ac.unachi.g6.exception.NoEncontradoException;
 import pa.ac.unachi.g6.http.AdminSesion;
 import pa.ac.unachi.g6.http.ManejadorBase;
 import pa.ac.unachi.g6.http.Peticion;
@@ -11,6 +12,7 @@ import pa.ac.unachi.g6.http.SesionCliente;
 import pa.ac.unachi.g6.http.Validador;
 import pa.ac.unachi.g6.integracion.PagaYaCliente;
 import pa.ac.unachi.g6.model.Cliente;
+import pa.ac.unachi.g6.model.Factura;
 import pa.ac.unachi.g6.model.ItemPedido;
 import pa.ac.unachi.g6.model.Pedido;
 import pa.ac.unachi.g6.repository.InventarioRepository;
@@ -37,6 +39,10 @@ import java.util.Map;
  *                                -> 201 {id, estado:"PENDIENTE"} · errores 400/422/503
  *   GET  /api/pedidos/{id}       -> 200 {id, estado, monto}
  *                                estado ∈ PENDIENTE | PAGADO | RECHAZADO | ANULADO | VENCIDO | REEMBOLSADO
+ *   GET  /api/pedidos/{id}/factura
+ *                                -> 200 factura digital {numero, comercio, cliente,
+ *                                items, subtotal, impuestos, granTotal, pago}
+ *                                SOLO admin (g6_admin) o cliente dueño (g6_cliente_sesion)
  *   GET  /api/clientes/mis-pedidos
  *                                cookie g6_cliente_sesion -> 200 {telefono, pedidos:[...]}
  *                                solo los pedidos del teléfono de la sesión, con
@@ -111,12 +117,41 @@ public class PedidoController extends ManejadorBase {
             return Respuesta.ok(lista);
         }
         if (s.size() == 3 && m.equals("GET")) return Respuesta.ok(servicio.obtener(idDeRuta(s.get(2))).aMapa());
+        if (s.size() == 4 && "factura".equals(s.get(3))) {
+            if (!m.equals("GET")) return metodoNoPermitido(p);
+            return factura(p, idDeRuta(s.get(2)));
+        }
         if (s.size() == 4 && s.get(3).equals("cancelar") && m.equals("POST")) {
             long id = idDeRuta(s.get(2));
             if (sesiones.esAdmin(p)) return Respuesta.ok(servicio.cancelar(id).aMapa());
             return cancelarComoCliente(p, id);
         }
         return s.size() <= 4 ? metodoNoPermitido(p) : rutaNoEncontrada(p);
+    }
+
+    /**
+     * GET /api/pedidos/{id}/factura. Admin ve cualquier pedido; el cliente solo
+     * el suyo. Se autentica ANTES de buscar el pedido para no revelar si existe.
+     */
+    private Respuesta factura(Peticion p, long id) {
+        boolean admin = sesiones.esAdmin(p);
+        String telefonoSesion = sesionesCliente.telefonoDe(sesionesCliente.tokenDe(p));
+        if (!admin && telefonoSesion == null) {
+            throw new ApiException(401, "Sesión requerida para consultar la factura", null);
+        }
+
+        Pedido pedido = servicio.factura(id);
+        if (!admin && !telefonoSesion.equals(pedido.getTelefono())) {
+            throw new ApiException(403, "La factura pertenece a otro cliente", null);
+        }
+
+        String email = null;
+        try {
+            email = clientes.obtener(pedido.getTelefono()).getEmail();
+        } catch (NoEncontradoException ignorado) {
+            // Pedido antiguo sin cliente activo: la factura sigue siendo válida.
+        }
+        return Respuesta.ok(Factura.de(pedido, email));
     }
 
     /**

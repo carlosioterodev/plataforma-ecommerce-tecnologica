@@ -383,6 +383,15 @@ public class PedidoRepository {
         }
     }
 
+    /** Líneas de un pedido concreto (para la factura digital). */
+    public List<ItemPedido> listarItems(long pedidoId) {
+        try (Connection con = conectar()) {
+            return lineasDetalle(con, pedidoId);
+        } catch (SQLException e) {
+            throw noDisponible(e);
+        }
+    }
+
     /** Líneas con nombre/marca del catálogo y PRECIO guardado en el pedido. */
     private static List<ItemPedido> lineasDetalle(Connection con, long pedidoId) throws SQLException {
         String sql = "SELECT lp.producto_id, lp.cantidad, lp.precio_unitario, p.nombre, p.marca "

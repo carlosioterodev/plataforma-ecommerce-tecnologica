@@ -133,6 +133,16 @@ public class PedidoService {
         return p;
     }
 
+    /**
+     * Pedido con líneas para generar su factura. Reutiliza `obtener` para que un
+     * PENDIENTE se sincronice con PagaYa antes de facturarse.
+     */
+    public Pedido factura(long id) {
+        Pedido pedido = obtener(id);
+        pedido.setItems(repo.listarItems(id));
+        return pedido;
+    }
+
     /** Cancelación del CRM: anula pendientes o REEMBOLSA pagados (solo admin). */
     public Pedido cancelar(long id) {
         try (BloqueoPedido bloqueo = repo.bloquear(id)) {

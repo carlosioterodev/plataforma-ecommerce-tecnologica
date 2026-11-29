@@ -85,6 +85,7 @@ psql -h localhost -p 5433 -U pagaya -d tienda_g6 -f sql/02-inventario.sql
 | GET | `/api/productos` | Catálogo real con `stock` disponible, `reservado` y `stockBajo` | 200 lista | 503 |
 | POST | `/api/pedidos` | Crear pedido + cobro `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}`; cabecera opcional `Idempotency-Key` | 201 `{id, estado:"PENDIENTE"}` | 400, 409, 413, 422, 429, 503 |
 | GET | `/api/pedidos/{id}` | Consultar pedido (verifica el pago en PagaYa) | 200 `{id, estado, monto}` | 404, 429, 503 |
+| GET | `/api/pedidos/{id}/factura` | Factura digital: admin o cliente dueño; comercio, cliente, líneas, ITBMS 7%, total y pago PagaYa | 200 `{numero:"FAC-2026-0009", ...}` | 401, 403, 404, 405, 429, 503 |
 | GET | `/api/pedidos` | Últimos 100 pedidos (CRM; requiere cookie `g6_admin`) | 200 | 401, 429, 503 |
 | POST | `/api/pedidos/{id}/cancelar` | Admin: anula pendientes o reembolsa pagados. Cliente con cookie `g6_cliente_sesion` o `{telefono, pin}`: solo anula SU pedido `PENDIENTE` | 200 | 400, 401, 403, 404, 409, 429, 503 |
 | POST | `/api/clientes/otp/enviar` | Valida el PIN y emite un código OTP de 6 dígitos (5 min) por correo o consola | 200 `{telefono, canal, entregadoPor, expiraEn, dev}` | 400, 401, 429, 503 |
@@ -99,6 +100,14 @@ Cada pedido lleva `items` (nombre, marca, cantidad, precio y subtotal guardados)
 pedido (`numero`, `fecha`, `estado`, `emitida`, `referencia`, `total`, `moneda`).
 No hay tabla de facturas: `emitida` es `true` solo en pedidos `PAGADO`. Los cobros
 `PENDIENTE` se sincronizan con PagaYa; si no responde, la ruta devuelve `503` limpio.
+
+`GET /api/pedidos/{id}/factura` genera una factura digital `FAC-2026-000{id}` con
+el comercio panameño, el cliente (nombre, teléfono y correo), las líneas y el
+pago PagaYa. Requiere `g6_admin` o `g6_cliente_sesion` del dueño: `401` sin sesión
+válida y `403` si el cliente intenta ver la factura ajena. El importe cobrado se
+trata como ITBMS-incluido, por lo que la base es `monto / 1.07` y el ITBMS es la
+diferencia; `granTotal` coincide con lo cobrado. No se emite un comprobante fiscal
+oficial ni se inventa RUC o dirección.
 
 ### CRM (consulta + alta de clientes)
 

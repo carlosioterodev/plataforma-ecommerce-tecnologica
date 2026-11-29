@@ -137,6 +137,7 @@ CRM (admin)        http://localhost:8085/admin/
 Salud backend      http://localhost:8085/api/salud
 Catálogo           http://localhost:8085/api/productos
 Pedidos (admin)    http://localhost:8085/api/pedidos
+Factura digital    http://localhost:8085/api/pedidos/{id}/factura (cookie admin o dueño)
 Clientes (admin)   http://localhost:8085/api/clientes
 Datos CRM (admin)  http://localhost:8085/api/admin/datos
 API PagaYa         http://localhost:8090/api/salud
@@ -196,13 +197,14 @@ porque la URL gratuita de ngrok cambia. Si aparece ERR_NGROK_6024, pulsa
 
 python scripts/verificacion/verificar_g6_next.py            # catálogo y cuenta
 python scripts/verificacion/verificar_g6_next_flujo.py      # bloqueo, login, pago real
-python scripts/verificacion/verificar_g6_next_extra.py      # OTP, reserva, cancelación, historial/factura
+python scripts/verificacion/verificar_g6_next_extra.py      # OTP, reserva, cancelación, historial y factura digital 2C-2
 python scripts/verificacion/verificar_g6_next_movil.py      # vista móvil sin desbordes
 python scripts/verificacion/verificar_admin.py              # CRM: login PIN, KPIs, factura en la API, logout
 python scripts/verificacion/verificar_ngrok.py              # túnel + aviso Visit Site
 
 Comprueban: 18 productos, botón visible en la cabecera, pago bloqueado sin
 cuenta, registro/login, reserva de stock, pago real, cancelación con PagaYa,
-historial autenticado con factura y vista de facturación del CRM, sin errores
-de consola. Antes del flujo real: ./scripts/arrancar-todo.sh reset
+historial autenticado y factura digital 2C-2 (FAC-2026-000{id}, ITBMS 7%,
+autorización 401/403/404/405), además de la vista de facturación del CRM, sin
+errores de consola. Antes del flujo real: ./scripts/arrancar-todo.sh reset
 ================================================================================

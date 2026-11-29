@@ -40,6 +40,7 @@ Nuestra API **no** exige `X-Api-Key`: la autenticación es responsabilidad de Pa
 | GET | `/api/productos` | — | `200` lista de 18 productos con `id, nombre, marca, precio, stock (disponible), stockTotal, reservado, stockBajo, umbralAlerta, rating, categoria, tipo` | `503` inventario no responde |
 | POST | `/api/pedidos` | `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}` + cabecera opcional `Idempotency-Key` | `201 {"id":9,"estado":"PENDIENTE","monto":219.00,"cobroPagaYa":12,"venceEn":"...","referencia":"G6-..."}` + cabecera `Location` | `400` datos; `409` conflicto o pedido en curso con la misma clave; `413` cuerpo >64 KB; `422` stock insuficiente, teléfono sin PagaYa o tope B/. 500 excedido; `429`; `503` PagaYa/base no responde |
 | GET | `/api/pedidos/{id}` | — | `200 {"id":9,"estado":"PAGADO\|PENDIENTE\|RECHAZADO\|ANULADO\|VENCIDO\|REEMBOLSADO","monto":219.00,...}`; si está `PENDIENTE`, consulta a PagaYa antes de responder | `404` pedido inexistente; `429`; `503` PagaYa no responde (JSON limpio; el frontend reintenta) |
+| GET | `/api/pedidos/{id}/factura` | cookie `g6_admin` **o** `g6_cliente_sesion` del dueño | `200` factura digital `FAC-2026-000{id}` con comercio, cliente, líneas, subtotal, ITBMS 7%, gran total y pago PagaYa | `401` sin sesión válida; `403` cliente dueño de otro pedido; `404` pedido inexistente (ya autenticado); `405` otro método; `429`; `503` |
 | GET | `/api/pedidos` | cookie `g6_admin` | `200` últimos 100 pedidos (CRM, solo lectura) | `401` sin sesión admin; `429`; `503` |
 | POST | `/api/pedidos/{id}/cancelar` | **admin:** cookie `g6_admin` · **cliente:** cookie `g6_cliente_sesion` o `{telefono, pin}` | **admin:** `200` pedido `ANULADO` (pendiente) o `REEMBOLSADO` (pagado), con stock devuelto. **cliente:** `200` pedido propio `ANULADO`, solo si estaba `PENDIENTE` | `400` faltan credenciales del cliente; `401` credenciales incorrectas; `403` pedido de otro cliente; `404` inexistente; `409` cerrado o pagado (reembolso solo admin); `429`; `503` |
 
@@ -66,6 +67,22 @@ el estado ya cambiado, por lo que no puede haber doble reembolso. El PIN del
 cliente se comprueba contra su hash PBKDF2 y el teléfono verificado se coteja con
 el del pedido bloqueado. Un pedido `PAGADO` **nunca** se reembolsa desde la tienda:
 solo desde el CRM con la cookie de administrador.
+
+**Factura digital (Fase 2C-2).** `GET /api/pedidos/{id}/factura` exige una sesión
+válida: con `g6_admin` se ve cualquier pedido; con `g6_cliente_sesion` solo el
+pedido cuyo `telefono` coincida con la cookie. Sin sesión es `401`; con la sesión
+de otro cliente es `403`. La autenticación se comprueba **antes** de buscar el
+pedido, así que un `404` solo llega a quien ya está autorizado. El número es
+estable (`FAC-2026-0009`) y la respuesta incluye `comercio` (G6 TechStore, Panamá,
+PAB), `cliente` (nombre, teléfono y correo de la tabla `cliente`), `items`,
+`subtotal`, `impuestos.itbms`, `granTotal`, `timestamp`, `pago.metodo=PagaYa` y
+`pago.transactionId` (= `cobroPagaYa`).
+
+El importe cobrado se considera **con ITBMS incluido**, como en el comercio
+panameño: `subtotal = monto / 1.07` y `itbms = monto - subtotal` (redondeo a 2
+decimales). Así `granTotal` siempre coincide con `pago.montoCobrado`. No se
+inventa RUC, dirección ni un comprobante fiscal oficial; es una factura digital
+estructurada para la tienda y el CRM.
 
 ### Registro de clientes de la tienda
 

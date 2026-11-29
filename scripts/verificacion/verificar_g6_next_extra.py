@@ -65,6 +65,9 @@ comprobar('1) cancelar con PIN incorrecto', estado, 401)
 estado, _ = api('GET', '/api/salud')
 comprobar('2) salud del backend', estado, 200)
 
+estado, _ = api('GET', '/api/clientes/mis-pedidos', None, ip(8))
+comprobar('2a) historial sin sesión', estado, 401)
+
 # Login en dos pasos: el PIN se valida igual que en /login y se emite un OTP.
 estado, _ = api('POST', '/api/clientes/otp/enviar',
                 {'telefono': '60000001', 'pin': '9999'}, ip(9))
@@ -103,6 +106,7 @@ else:
     comprobar('13) fallback a log sin SMTP', desafio.get('entregadoPor'), 'log')
 
 # El CRM registra clientes con correo y lo devuelve en la consulta admin.
+admin = ''
 if PIN_ADMIN and not PIN_ADMIN.startswith('pbkdf2$'):
     estado, _, cabeceras = api('POST', '/api/admin/login', {'pin': PIN_ADMIN}, con_cabeceras=True)
     admin = cabeceras.get('set-cookie', '').split(';')[0]
@@ -162,6 +166,37 @@ with sync_playwright() as p:
     print('22) stock liberado:', page.locator('.product-card .stock-line').first.inner_text())
     print('23) carrito tras cancelar:', page.evaluate("localStorage.getItem('g6_techstore_carrito')"))
     browser.close()
+
+# Fase 2C-1: el historial usa SIEMPRE el teléfono de la cookie, nunca la URL.
+estado, historial = api('GET', '/api/clientes/mis-pedidos', None,
+                        {**ip(15), 'Cookie': cookie})
+comprobar('24) historial autenticado', estado, 200)
+pedidos = historial.get('pedidos', []) if isinstance(historial, dict) else []
+comprobar('25) historial no vacío', len(pedidos) > 0, True)
+comprobar('26) solo pedidos propios', all(p.get('telefono') == '60000001' for p in pedidos), True)
+if pedidos:
+    pedido = pedidos[0]
+    comprobar('27) líneas en el historial', isinstance(pedido.get('items'), list), True)
+    comprobar('28) total en el historial', pedido.get('total') is not None, True)
+    comprobar('29) cobro PagaYa en el historial', 'cobroPagaYa' in pedido, True)
+    comprobar('30) metadata de factura', bool(pedido.get('factura', {}).get('numero')), True)
+
+estado, historial_query = api('GET', '/api/clientes/mis-pedidos?telefono=60000002', None,
+                              {**ip(16), 'Cookie': cookie})
+comprobar('31) historial con query ajena', estado, 200)
+comprobar('32) la query no amplía el historial',
+          [p.get('id') for p in historial_query.get('pedidos', [])]
+          == [p.get('id') for p in pedidos], True)
+
+if admin:
+    estado, datos = api('GET', '/api/admin/datos', None, {**ip(17), 'Cookie': admin})
+    comprobar('33) CRM con vista de facturación', estado, 200)
+    if datos.get('pedidos'):
+        primero = datos['pedidos'][0]
+        comprobar('34) CRM expone factura', bool(primero.get('factura', {}).get('numero')), True)
+        comprobar('35) CRM expone líneas', isinstance(primero.get('items'), list), True)
+else:
+    print('33-35) CRM facturación omitida: admin.pin no es texto plano')
 
 print('errores:', errores)
 if errores:

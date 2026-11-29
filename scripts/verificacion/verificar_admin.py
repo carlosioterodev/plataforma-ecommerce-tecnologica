@@ -68,6 +68,12 @@ with sync_playwright() as p:
     if pagina.locator('.admin-detalle-btn').count():
         pagina.locator('.admin-detalle-btn').first.click()
         print('detalle de pedido visible:', pagina.locator('.admin-detalle-grid').is_visible())
+    respuesta = pagina.request.get('http://localhost:8085/api/admin/datos')
+    if respuesta.ok:
+        pedidos_api = respuesta.json().get('pedidos', [])
+        print('pedidos con vista de facturación en API:',
+              len(pedidos_api) > 0
+              and all('factura' in p and isinstance(p.get('items'), list) for p in pedidos_api))
     pagina.screenshot(path=str(CAPTURAS / 'g6-admin-panel.png'), full_page=True)
 
     pagina.set_viewport_size({'width': 390, 'height': 844})

@@ -2,7 +2,8 @@
 
 Comprueba que el alta de clientes es solo admin (y acepta correo), que la
 cancelación del cliente exige credenciales propias, el login en dos pasos
-(PIN + OTP), la entrega/fallback del OTP y el flujo de compra en la web.
+(PIN + OTP), la entrega/fallback del OTP, el flujo de compra en la web y la
+UX de la fase 2C-2: toggle del PIN, Mi Cuenta y factura imprimible.
 """
 
 import json
@@ -105,6 +106,7 @@ if SMTP_HABILITADO:
     comprobar('13) entrega con SMTP configurado', desafio.get('entregadoPor') in ('email', 'log'), True)
 else:
     comprobar('13) fallback a log sin SMTP', desafio.get('entregadoPor'), 'log')
+comprobar('13b) destino enmascarado en la API', desafio.get('destino'), 'a***@test.pa')
 
 # El CRM registra clientes con correo y lo devuelve en la consulta admin.
 admin = ''
@@ -139,16 +141,34 @@ with sync_playwright() as p:
     print('18) cabecera:', page.locator('#estadoCliente').inner_text(),
           '| pestaña crear cuenta:', page.get_by_role('tab', name='Crear cuenta').count())
     page.locator('#btnRegistrar').click()
+
+    # Fase 2C-2: el PIN se puede revelar sin salir del campo.
+    comprobar('18a) toggle de PIN visible', page.locator('#btnVerPin').is_visible(), True)
+    comprobar('18b) PIN oculto por defecto', page.locator('#campoPin').get_attribute('type'), 'password')
+    page.locator('#btnVerPin').click()
+    comprobar('18c) PIN visible tras el toggle', page.locator('#campoPin').get_attribute('type'), 'text')
+    page.locator('#btnVerPin').click()
+    comprobar('18d) PIN oculto tras el segundo toggle', page.locator('#campoPin').get_attribute('type'), 'password')
+
     page.locator('#campoTelefonoCuenta').fill('60000001')
     page.locator('#campoPin').fill('1234')
     page.locator('#btnEnviarCuenta').click()
 
-    # Paso 2 del login: el modal pide el código y el modo dev lo muestra.
+    # Paso 2 del login: código, destino enmascarado y nota sobre el administrador.
     page.wait_for_selector('#campoOtp')
+    destino = page.locator('#otpDestino').inner_text()
+    print('18e) destino OTP:', destino)
+    comprobar('18f) destino enmascarado', '***@' in destino, True)
+    prefijo = ('Código de 6 dígitos enviado a' if desafio.get('entregadoPor') == 'email'
+               else 'Correo registrado:')
+    comprobar('18g) mensaje coherente con la entrega', destino.startswith(prefijo), True)
+    comprobar('18h) cuentas creadas por el administrador',
+              'administrador' in page.locator('.modal-card').inner_text(), True)
     page.locator('#campoOtp').fill(page.locator('#codigoDev').inner_text())
     page.locator('#btnEnviarCuenta').click()
     page.wait_for_selector('#estadoCliente:has-text("Ana Perez")')
-    print('19) login en dos pasos:', page.locator('#estadoCliente').inner_text(),
+    comprobar('19) saludo en la cabecera', page.locator('#estadoCliente').inner_text(), 'Hola, Ana Perez')
+    print('19b) login en dos pasos:', page.locator('#estadoCliente').inner_text(),
           '| storage:', page.evaluate("localStorage.getItem('g6Cliente')"))
 
     page.locator('.product-card .add-button').first.click()
@@ -166,6 +186,50 @@ with sync_playwright() as p:
     page.wait_for_timeout(800)
     print('22) stock liberado:', page.locator('.product-card .stock-line').first.inner_text())
     print('23) carrito tras cancelar:', page.evaluate("localStorage.getItem('g6_techstore_carrito')"))
+
+    # Reserva sin pagar: queda PENDIENTE y se puede cancelar desde Mi Cuenta.
+    page.locator('.product-card .add-button').first.click()
+    page.locator('#btnPagarMonto').click()
+    page.wait_for_selector('.pago-card')
+    page.reload(wait_until='networkidle')
+    page.locator('#btnRegistrar').click()
+    page.wait_for_selector('#mi-cuenta-title')
+    page.wait_for_selector('.cuenta-pedido')
+    comprobar('23a) panel Mi Cuenta', page.locator('#mi-cuenta-title').inner_text(), 'Hola, Ana Perez')
+    perfil = page.locator('.cuenta-perfil').inner_text()
+    comprobar('23b) perfil con nombre', 'Ana Perez' in perfil, True)
+    comprobar('23c) perfil con teléfono', '60000001' in perfil, True)
+    comprobar('23d) perfil con correo', 'ana.perez@test.pa' in perfil, True)
+    badges = page.locator('.cuenta-pedido .admin-badge').all_inner_texts()
+    comprobar('23e) estados del historial',
+              bool(badges) and all(b in ('PAGADO', 'PENDIENTE', 'ANULADO') for b in badges), True)
+    comprobar('23f) cancelar solo en PENDIENTE',
+              page.get_by_role('button', name='Cancelar pedido').count(), badges.count('PENDIENTE'))
+    comprobar('23g) factura en cada pedido',
+              page.get_by_role('button', name='Ver factura del pedido').count(), len(badges))
+
+    page.get_by_role('button', name='Ver factura del pedido').first.click()
+    page.wait_for_selector('#numeroFactura')
+    comprobar('23h) factura imprimible abierta',
+              page.locator('.factura-dialog').evaluate('(d) => d.open'), True)
+    comprobar('23i) número FAC-2026', page.locator('#numeroFactura').inner_text().startswith('FAC-2026-'), True)
+    totales = page.locator('.factura-totales').inner_text()
+    comprobar('23j) desglose ITBMS 7%', 'ITBMS' in totales and '7%' in totales, True)
+    comprobar('23k) gran total visible',
+              bool(page.locator('[data-testid="factura-gran-total"]').inner_text()), True)
+    comprobar('23l) botón Imprimir / Guardar PDF', page.locator('#btnImprimirFactura').is_visible(), True)
+    page.get_by_role('button', name='Cerrar factura').click()
+    page.wait_for_timeout(300)
+    comprobar('23m) el panel sigue abierto tras imprimir',
+              page.locator('.cuenta-panel').evaluate('(d) => d.open'), True)
+
+    pendiente = page.locator('.cuenta-pedido').filter(
+        has=page.get_by_role('button', name='Cancelar pedido')).first
+    pendiente.get_by_role('button', name='Cancelar pedido').click()
+    page.wait_for_timeout(900)
+    badges_tras = page.locator('.cuenta-pedido .admin-badge').all_inner_texts()
+    comprobar('23n) cancelación desde Mi Cuenta',
+              badges_tras.count('ANULADO'), badges.count('ANULADO') + 1)
     browser.close()
 
 # Fase 2C-1: el historial usa SIEMPRE el teléfono de la cookie, nunca la URL.

@@ -1,4 +1,4 @@
-"""Verificación del CRM en /admin/ (consulta + alta de clientes).
+"""Verificación del CRM en /admin/ (clientes, pedidos y facturas).
 
 Uso (con el stack arrancado):
     python scripts/verificacion/verificar_admin.py
@@ -13,6 +13,15 @@ KIT = Path(__file__).resolve().parents[2]
 PROPS = KIT / 'apps' / 'backend' / 'tienda-g6.properties'
 URL = 'http://localhost:8085/admin/'
 CAPTURAS = Path.home() / '.cache' / 'g6-run'
+errores_checks = []
+
+
+def comprobar(nombre, obtenido, esperado):
+    estado = 'OK' if obtenido == esperado else 'FALLO'
+    print(f'{nombre}: {obtenido} (esperado {esperado}) [{estado}]')
+    if obtenido != esperado:
+        errores_checks.append(nombre)
+
 
 PIN = ''
 for linea in PROPS.read_text(encoding='utf-8').splitlines():
@@ -58,6 +67,30 @@ with sync_playwright() as p:
     print('clientes tras buscar 60000001:', pagina.locator('.admin-table tbody tr').count())
     print('correo del cliente de prueba visible:',
           pagina.get_by_text('ana.perez@test.pa', exact=True).count() > 0)
+    comprobar('alta con "Registrar nuevo cliente"',
+              pagina.locator('.admin-alta-titulo strong').inner_text(), 'Registrar nuevo cliente')
+
+    # Fase 2C-2: el CRM lista e imprime todas las facturas del sistema.
+    pagina.locator('.admin-tab', has_text='Facturas').click()
+    pagina.wait_for_timeout(300)
+    filas = pagina.locator('.admin-table tbody tr').count()
+    comprobar('facturas: pestaña con filas', filas > 0, True)
+    comprobar('facturas: acción por pedido',
+              pagina.get_by_role('button', name='Ver factura del pedido').count(), filas)
+    numeros = pagina.locator('.admin-table tbody tr td:first-child').all_inner_texts()
+    comprobar('facturas: numeración FAC-2026',
+              bool(numeros) and all(n.startswith('FAC-2026-') for n in numeros), True)
+    pagina.get_by_role('button', name='Ver factura del pedido').first.click()
+    pagina.wait_for_selector('#numeroFactura')
+    comprobar('facturas: modal abierto', pagina.locator('.factura-dialog').evaluate('(d) => d.open'), True)
+    comprobar('facturas: número coincide con la tabla',
+              pagina.locator('#numeroFactura').inner_text(), numeros[0])
+    comprobar('facturas: ITBMS en el comprobante',
+              'ITBMS' in pagina.locator('.factura-totales').inner_text(), True)
+    comprobar('facturas: botón imprimir', pagina.locator('#btnImprimirFactura').is_visible(), True)
+    pagina.get_by_role('button', name='Cerrar factura').click()
+    pagina.wait_for_timeout(300)
+    comprobar('facturas: modal cerrado', pagina.locator('.factura-dialog').count(), 0)
 
     pagina.locator('.admin-tab', has_text='Inventario').click()
     pagina.locator('.admin-search input').fill('')
@@ -68,6 +101,14 @@ with sync_playwright() as p:
     if pagina.locator('.admin-detalle-btn').count():
         pagina.locator('.admin-detalle-btn').first.click()
         print('detalle de pedido visible:', pagina.locator('.admin-detalle-grid').is_visible())
+        comprobar('pedidos: factura en el detalle',
+                  pagina.locator('.admin-detalle-actions .admin-factura-btn').is_visible(), True)
+        pagina.locator('.admin-detalle-actions .admin-factura-btn').click()
+        pagina.wait_for_selector('#numeroFactura')
+        comprobar('pedidos: factura desde el detalle',
+                  pagina.locator('#numeroFactura').inner_text().startswith('FAC-2026-'), True)
+        pagina.get_by_role('button', name='Cerrar factura').click()
+        pagina.wait_for_timeout(300)
     respuesta = pagina.request.get('http://localhost:8085/api/admin/datos')
     if respuesta.ok:
         pedidos_api = respuesta.json().get('pedidos', [])
@@ -86,5 +127,9 @@ with sync_playwright() as p:
     pagina.locator('#pinAdmin').wait_for(state='visible')
     print('logout vuelve al login:', pagina.locator('#pinAdmin').is_visible())
     print('errores:', errores)
+    print('errores de comprobación:', errores_checks)
     contexto.close()
     browser.close()
+
+if errores_checks:
+    raise SystemExit(1)

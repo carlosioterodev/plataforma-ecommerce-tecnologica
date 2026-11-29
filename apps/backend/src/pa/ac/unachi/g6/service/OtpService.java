@@ -26,7 +26,8 @@ import java.util.Map;
  * un email HTML/texto de marca. Si SMTP está apagado, el cliente no tiene correo
  * o el envío falla, el código se imprime en la consola del servidor para que la
  * demo nunca se bloquee. El modo dev (otp.dev=true) además lo añade a la
- * respuesta. La respuesta indica siempre entregadoPor = "email" o "log".
+ * respuesta. La respuesta indica siempre entregadoPor = "email" o "log" y un
+ * `destino` enmascarado del correo registrado para la interfaz.
  */
 public class OtpService {
 
@@ -72,8 +73,21 @@ public class OtpService {
                 "entregadoPor", entregadoPor,
                 "expiraEn", expiraTexto,
                 "dev", dev);
+        // El navegador solo necesita el DESTINO ENMASCARADO para el pasante 2.
+        // Se envía aunque SMTP esté apagado: la UI distingue `entregadoPor`
+        // entre "email" y "log" y nunca afirma un envío que no ocurrió.
+        String destino = mascararCorreo(cliente.getEmail());
+        if (destino != null) respuesta.put("destino", destino);
         if (dev) respuesta.put("codigo", codigo);
         return respuesta;
+    }
+
+    /** a***@dominio.com: suficiente para confirmar el envío sin filtrar el correo. */
+    private static String mascararCorreo(String email) {
+        if (email == null) return null;
+        int arroba = email.indexOf('@');
+        if (arroba < 1 || arroba >= email.length() - 1) return null;
+        return email.charAt(0) + "***" + email.substring(arroba);
     }
 
     /** Email cuando hay SMTP y correo; consola en cualquier otro caso o fallo. */

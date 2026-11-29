@@ -34,6 +34,81 @@ export type DesafioOtp = {
   dev: boolean
   /** Solo presente cuando el servidor se arranca con otp.dev=true. */
   codigo?: string
+  /** Correo enmascarado del destinatario (p. ej. c***@gmail.com) si se entregó por email. */
+  destino?: string | null
+}
+
+export type ItemHistorial = {
+  productoId: number
+  nombre: string
+  marca?: string | null
+  cantidad: number
+  precioUnitario?: number | string
+  subtotal: number | string
+  [clave: string]: unknown
+}
+
+export type PedidoHistorial = {
+  id: number
+  estado: string
+  monto?: number | string
+  total?: number | string
+  moneda?: string
+  referencia?: string
+  cobroPagaYa?: number | null
+  creadoEn?: string
+  nombre?: string
+  descripcion?: string
+  detalle?: string
+  items?: ItemHistorial[]
+  numeroFactura?: string
+  estadoFactura?: string
+  factura?: { numero?: string; estado?: string; emitida?: boolean; [clave: string]: unknown }
+  [clave: string]: unknown
+}
+
+export type HistorialCliente = {
+  telefono: string
+  pedidos: PedidoHistorial[]
+}
+
+export type FacturaDigital = {
+  numero: string
+  numeroFactura?: string
+  tipo?: string
+  pedidoId: number
+  estadoPedido?: string
+  fechaEmision?: string
+  timestamp: string
+  moneda: string
+  comercio: { nombre: string; pais: string; moneda: string; [clave: string]: unknown }
+  cliente: { nombre: string; telefono: string; email?: string | null; [clave: string]: unknown }
+  items: ItemHistorial[]
+  subtotal: number | string
+  impuestos: {
+    itbms: {
+      nombre: string
+      descripcion?: string
+      pais?: string
+      tasa: number
+      base: number | string
+      monto: number | string
+      [clave: string]: unknown
+    }
+  }
+  totalImpuestos: number | string
+  granTotal: number | string
+  pago: {
+    metodo: string
+    transactionId?: number | string | null
+    referencia?: string
+    estado?: string
+    montoCobrado: number | string
+    [clave: string]: unknown
+  }
+  paymentMethod?: string
+  transactionId?: number | string | null
+  [clave: string]: unknown
 }
 
 export type PedidoCreado = {
@@ -150,19 +225,41 @@ export async function consultarPedido(id: number): Promise<EstadoPedido> {
   return leerJson<EstadoPedido>(respuesta)
 }
 
+/** Historial del cliente autenticado. El teléfono lo toma la cookie HttpOnly. */
+export async function misPedidos(): Promise<HistorialCliente> {
+  const respuesta = await fetch(urlApi('/api/clientes/mis-pedidos'), {
+    cache: 'no-store',
+    credentials: 'same-origin',
+  })
+  return leerJson<HistorialCliente>(respuesta)
+}
+
+/** Factura digital: la cookie admite al administrador o al dueño del pedido. */
+export async function obtenerFactura(id: number): Promise<FacturaDigital> {
+  const respuesta = await fetch(urlApi(`/api/pedidos/${encodeURIComponent(String(id))}/factura`), {
+    cache: 'no-store',
+    credentials: 'same-origin',
+  })
+  return leerJson<FacturaDigital>(respuesta)
+}
+
 /**
- * El cliente solo puede anular SUS pedidos PENDIENTES. El PIN se envía una sola
- * vez para demostrar la propiedad: nunca se guarda en el navegador. Los
- * reembolsos de pedidos ya pagados son exclusivos del panel de administración.
+ * El cliente solo puede anular SUS pedidos PENDIENTES. Con la cookie de sesión
+ * basta el id; en el cobro se puede pasar además teléfono + PIN para demostrar
+ * la propiedad. El PIN nunca se guarda en el navegador. Los reembolsos de
+ * pedidos ya pagados son exclusivos del panel de administración.
  */
 export async function cancelarPedido(
   id: number,
-  credenciales: { telefono: string; pin: string },
+  credenciales?: { telefono: string; pin: string },
 ): Promise<void> {
   const respuesta = await fetch(urlApi(`/api/pedidos/${encodeURIComponent(String(id))}/cancelar`), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(credenciales),
+    credentials: 'same-origin',
+    ...(credenciales ? {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(credenciales),
+    } : {}),
   })
   await leerJson<unknown>(respuesta)
 }

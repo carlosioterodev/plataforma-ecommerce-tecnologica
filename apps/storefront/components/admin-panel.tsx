@@ -3,15 +3,16 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   AlertTriangle, ArrowLeft, Ban, CheckCircle2, ChevronDown, ChevronUp, Clock3,
-  LockKeyhole, LogOut, Package, RefreshCw, Search, ShieldCheck, ShoppingBag,
+  FileText, LockKeyhole, LogOut, Package, RefreshCw, Search, ShieldCheck, ShoppingBag,
   TrendingUp, UserPlus, Users,
 } from 'lucide-react'
+import { FacturaModal } from './factura-modal'
 import {
   crearClienteAdmin, fecha, loginAdmin, logoutAdmin, money, obtenerDatosAdmin,
   obtenerSesionAdmin, type AdminDatos, type AdminPedido,
 } from '@/lib/g6-admin-api'
 
-type Pestaña = 'pedidos' | 'clientes' | 'inventario'
+type Pestaña = 'pedidos' | 'facturas' | 'clientes' | 'inventario'
 
 export function AdminPanel() {
   const [verificando, setVerificando] = useState(true)
@@ -27,6 +28,7 @@ export function AdminPanel() {
   const [filtroEstado, setFiltroEstado] = useState('TODOS')
   const [soloStockBajo, setSoloStockBajo] = useState(false)
   const [pedidoAbierto, setPedidoAbierto] = useState<number | null>(null)
+  const [facturaId, setFacturaId] = useState<number | null>(null)
   const [nuevoNombre, setNuevoNombre] = useState('')
   const [nuevoTelefono, setNuevoTelefono] = useState('')
   const [nuevoPin, setNuevoPin] = useState('')
@@ -138,6 +140,24 @@ export function AdminPanel() {
     })
   }, [datos, busqueda, soloStockBajo])
 
+  function numeroFactura(pedido: AdminPedido): string {
+    // La vista histórica del backend usa G6-F...; el comprobante imprimible
+    // usa FAC-2026-.... Mostramos EL MISMO número que verá el usuario al abrirlo.
+    const factura = pedido.factura
+    if (factura && typeof factura === 'object' && 'numero' in factura
+        && typeof factura.numero === 'string' && factura.numero.startsWith('FAC-')) {
+      return factura.numero
+    }
+    return `FAC-2026-${String(pedido.id).padStart(4, '0')}`
+  }
+
+  function cambiarPestaña(siguiente: Pestaña) {
+    setPestaña(siguiente)
+    setBusqueda('')
+    setFiltroEstado('TODOS')
+    setPedidoAbierto(null)
+  }
+
   if (verificando) {
     return <div className="admin-shell"><div className="admin-estado"><RefreshCw className="spin" size={22} /><p>Verificando sesión…</p></div></div>
   }
@@ -183,8 +203,9 @@ export function AdminPanel() {
   ]
 
   const placeholder = pestaña === 'pedidos' ? 'Buscar pedido, cliente o referencia'
-    : pestaña === 'clientes' ? 'Buscar cliente, teléfono o correo'
-      : 'Buscar producto, marca o categoría'
+    : pestaña === 'facturas' ? 'Buscar factura, cliente o referencia'
+      : pestaña === 'clientes' ? 'Buscar cliente, teléfono o correo'
+        : 'Buscar producto, marca o categoría'
 
   return (
     <div className="admin-shell">
@@ -222,20 +243,23 @@ export function AdminPanel() {
 
         <section className="admin-card">
           <div className="admin-tabs" role="tablist" aria-label="Secciones del CRM">
-            <button role="tab" aria-selected={pestaña === 'pedidos'} className={pestaña === 'pedidos' ? 'admin-tab active' : 'admin-tab'} onClick={() => { setPestaña('pedidos'); setBusqueda('') }}>
+            <button role="tab" aria-selected={pestaña === 'pedidos'} className={pestaña === 'pedidos' ? 'admin-tab active' : 'admin-tab'} onClick={() => cambiarPestaña('pedidos')}>
               Pedidos <span>{resumen?.pedidos ?? 0}</span>
             </button>
-            <button role="tab" aria-selected={pestaña === 'clientes'} className={pestaña === 'clientes' ? 'admin-tab active' : 'admin-tab'} onClick={() => { setPestaña('clientes'); setBusqueda('') }}>
+            <button role="tab" aria-selected={pestaña === 'facturas'} className={pestaña === 'facturas' ? 'admin-tab active' : 'admin-tab'} onClick={() => cambiarPestaña('facturas')}>
+              Facturas <span>{resumen?.pedidos ?? 0}</span>
+            </button>
+            <button role="tab" aria-selected={pestaña === 'clientes'} className={pestaña === 'clientes' ? 'admin-tab active' : 'admin-tab'} onClick={() => cambiarPestaña('clientes')}>
               Clientes <span>{resumen?.clientes ?? 0}</span>
             </button>
-            <button role="tab" aria-selected={pestaña === 'inventario'} className={pestaña === 'inventario' ? 'admin-tab active' : 'admin-tab'} onClick={() => { setPestaña('inventario'); setBusqueda('') }}>
+            <button role="tab" aria-selected={pestaña === 'inventario'} className={pestaña === 'inventario' ? 'admin-tab active' : 'admin-tab'} onClick={() => cambiarPestaña('inventario')}>
               Inventario <span>{resumen?.productos ?? 0}</span>
             </button>
           </div>
 
           <div className="admin-filtros">
             <label className="admin-search"><Search size={16} aria-hidden="true" /><span className="sr-only">Buscar</span><input value={busqueda} onChange={(evento) => setBusqueda(evento.target.value)} placeholder={placeholder} /></label>
-            {pestaña === 'pedidos' && (
+            {(pestaña === 'pedidos' || pestaña === 'facturas') && (
               <label className="admin-select">Estado
                 <select value={filtroEstado} onChange={(evento) => setFiltroEstado(evento.target.value)}>
                   {['TODOS', 'PAGADO', 'PENDIENTE', 'RECHAZADO', 'ANULADO', 'VENCIDO', 'REEMBOLSADO'].map((estado) => <option key={estado} value={estado}>{estado}</option>)}
@@ -246,13 +270,13 @@ export function AdminPanel() {
               <label className="admin-check"><input type="checkbox" checked={soloStockBajo} onChange={(evento) => setSoloStockBajo(evento.target.checked)} /> Solo stock bajo</label>
             )}
             <span className="admin-contador">
-              {pestaña === 'pedidos' ? pedidos.length : pestaña === 'clientes' ? clientes.length : productos.length} resultados
+              {pestaña === 'pedidos' || pestaña === 'facturas' ? pedidos.length : pestaña === 'clientes' ? clientes.length : productos.length} resultados
             </span>
           </div>
 
           {pestaña === 'clientes' && (
             <form className="admin-alta" onSubmit={(evento) => void crearCliente(evento)}>
-              <div className="admin-alta-titulo"><UserPlus size={15} aria-hidden="true" /><strong>Nuevo cliente</strong><span>El correo es opcional; se usa para enviar el código OTP.</span></div>
+              <div className="admin-alta-titulo"><UserPlus size={15} aria-hidden="true" /><strong>Registrar nuevo cliente</strong><span>El correo es opcional; se usa para enviar el código OTP.</span></div>
               <div className="admin-alta-campos">
                 <label>Nombre<input id="adminNuevoNombre" value={nuevoNombre} onChange={(evento) => setNuevoNombre(evento.target.value)} maxLength={80} required placeholder="Ana Perez" /></label>
                 <label>Teléfono<input id="adminNuevoTelefono" value={nuevoTelefono} onChange={(evento) => setNuevoTelefono(evento.target.value)} inputMode="tel" pattern="[0-9-]{8,9}" required placeholder="60000001" /></label>
@@ -296,10 +320,36 @@ export function AdminPanel() {
                               <div><span>Cobro PagaYa</span><p>{pedido.cobroPagaYa ?? '—'}</p></div>
                               <div><span>Vence</span><p>{fecha(pedido.venceEn)}</p></div>
                             </div>
+                            <div className="admin-detalle-actions">
+                              <button className="admin-factura-btn" aria-label={`Ver factura del pedido ${pedido.id}`} onClick={() => setFacturaId(pedido.id)}>
+                                <FileText size={14} aria-hidden="true" /> Ver factura
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       )}
                     </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            )}
+
+            {pestaña === 'facturas' && (
+              <table className="admin-table">
+                <thead><tr><th>Factura</th><th>Pedido</th><th>Cliente</th><th>Teléfono</th><th>Fecha</th><th>Estado</th><th>Total</th><th><span className="sr-only">Acción</span></th></tr></thead>
+                <tbody>
+                  {pedidos.length === 0 && <tr><td colSpan={8} className="admin-vacio">No hay facturas que coincidan.</td></tr>}
+                  {pedidos.map((pedido: AdminPedido) => (
+                    <tr key={pedido.id}>
+                      <td className="admin-mono">{numeroFactura(pedido)}</td>
+                      <td className="admin-id">#{pedido.id}</td>
+                      <td>{pedido.nombre || '—'}</td>
+                      <td className="admin-mono">{pedido.telefono || '—'}</td>
+                      <td>{fecha(pedido.creadoEn)}</td>
+                      <td><span className={`admin-badge estado-${String(pedido.estado).toLowerCase()}`}>{pedido.estado}</span></td>
+                      <td className="admin-monto">{money(pedido.monto)}</td>
+                      <td><button className="admin-factura-btn" aria-label={`Ver factura del pedido ${pedido.id}`} onClick={() => setFacturaId(pedido.id)}><FileText size={14} aria-hidden="true" /> Ver factura</button></td>
+                    </tr>
                   ))}
                 </tbody>
               </table>
@@ -348,6 +398,7 @@ export function AdminPanel() {
 
         <p className="admin-footnote"><ShieldCheck size={14} aria-hidden="true" /> El CRM puede registrar clientes; pedidos y productos son de solo lectura. Reembolsos solo desde la API con sesión admin.</p>
       </main>
+      <FacturaModal pedidoId={facturaId} onClose={() => setFacturaId(null)} />
     </div>
   )
 }

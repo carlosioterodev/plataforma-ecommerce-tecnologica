@@ -148,6 +148,13 @@ Cuenta de prueba en PagaYa: 60000001  PIN 1234  (saldo B/. 600.00 tras reset)
 En la web, «Iniciar sesión» está en la cabecera; las cuentas las crea el
 administrador. Hay que tener una cuenta activa en la tienda para poder pagar.
 
+El login tiene dos pasos: PIN (con botón «Mostrar / Ocultar PIN» dentro del
+campo) y código OTP de 6 dígitos. El paso 2 muestra el correo enmascarado
+devuelto por el servidor; si SMTP está apagado, dice «Correo registrado: ...»
+y el código queda en el log. Tras entrar, la cabecera muestra «Hola, [Nombre]»
+y abre «Mi Cuenta»: perfil, historial de pedidos con estados, «Cancelar pedido»
+en los PENDIENTES y «Ver Factura» en todos.
+
 --------------------------------------------------------------------------------
 4.1) CRM DE SOLO LECTURA (/admin/)
 --------------------------------------------------------------------------------
@@ -160,9 +167,18 @@ viaja en las peticiones siguientes. Cierra sesión con «Salir».
 Muestra KPIs de ingresos cobrados, pedidos pagados/pendientes/cancelados,
 clientes, productos, stock bajo y unidades reservadas. Pestañas:
   - Pedidos: fecha, cliente, teléfono, referencia, estado y monto; botón para
-    ver descripción, detalle del carrito, id de cobro y vencimiento.
-  - Clientes: nombre, teléfono y fecha de registro; buscador.
+    ver descripción, detalle del carrito, id de cobro y vencimiento, y acción
+    «Ver factura» para imprimir el comprobante de ese pedido.
+  - Facturas: número FAC-2026, pedido, cliente, teléfono, fecha, estado, total
+    y botón «Ver factura» para cada pedido del sistema.
+  - Clientes: nombre, teléfono, correo y fecha de registro; buscador y formulario
+    «Registrar nuevo cliente» con campo «Correo electrónico» (opcional).
   - Inventario: precio, disponible, reservado, total y alerta de stock bajo.
+
+La factura digital es un diálogo compartido por la tienda y el CRM: muestra
+comercio, cliente, líneas, subtotal, ITBMS 7% (Panamá), total pagado con PagaYa
+y el botón «Imprimir / Guardar PDF» (window.print()). El importe cobrado ya
+incluye el impuesto: el subtotal se deriva dividiendo entre 1.07.
 
 Es SOLO lectura: no hay botones para cancelar pedidos ni editar clientes o
 productos. Las rutas administrativas responden 401 sin la cookie:
@@ -197,14 +213,16 @@ porque la URL gratuita de ngrok cambia. Si aparece ERR_NGROK_6024, pulsa
 
 python scripts/verificacion/verificar_g6_next.py            # catálogo y cuenta
 python scripts/verificacion/verificar_g6_next_flujo.py      # bloqueo, login, pago real
-python scripts/verificacion/verificar_g6_next_extra.py      # OTP, reserva, cancelación, historial y factura digital 2C-2
+python scripts/verificacion/verificar_g6_next_extra.py      # OTP, Mi Cuenta, cancelación y factura imprimible
 python scripts/verificacion/verificar_g6_next_movil.py      # vista móvil sin desbordes
-python scripts/verificacion/verificar_admin.py              # CRM: login PIN, KPIs, factura en la API, logout
+python scripts/verificacion/verificar_admin.py              # CRM: login, alta con correo, Facturas e impresión
 python scripts/verificacion/verificar_ngrok.py              # túnel + aviso Visit Site
 
 Comprueban: 18 productos, botón visible en la cabecera, pago bloqueado sin
-cuenta, registro/login, reserva de stock, pago real, cancelación con PagaYa,
-historial autenticado y factura digital 2C-2 (FAC-2026-000{id}, ITBMS 7%,
-autorización 401/403/404/405), además de la vista de facturación del CRM, sin
-errores de consola. Antes del flujo real: ./scripts/arrancar-todo.sh reset
+cuenta, registro/login de dos pasos con destino enmascarado, toggle del PIN,
+reserva de stock, pago real, cancelación con PagaYa, «Hola, [Nombre]», panel
+Mi Cuenta con perfil/historial/estados y cancelación por cookie, factura
+digital 2C-2 (FAC-2026-000{id}, ITBMS 7%, autorización 401/403/404/405) y el
+CRM con alta por correo, pestaña Facturas e impresión, sin errores de consola.
+Antes del flujo real: ./scripts/arrancar-todo.sh reset
 ================================================================================

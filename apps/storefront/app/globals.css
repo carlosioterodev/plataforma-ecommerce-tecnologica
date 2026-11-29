@@ -369,6 +369,82 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .pago-pin { text-align: left; margin-bottom: 4px; }
 .button-secondary { min-height: 42px; border: 1px solid var(--border); border-radius: 4px; color: var(--foreground); background: transparent; cursor: pointer; font-size: 11px; }
 
+/* ---- Pasante 2 del login: PIN visible + destino enmascarado ---- */
+.pin-field { position: relative; display: block; }
+.pin-field input { width: 100%; padding-right: 116px; }
+.pin-toggle { position: absolute; top: 0; right: 0; height: 40px; padding: 0 11px; display: inline-flex; align-items: center; gap: 5px; border: 0; border-left: 1px solid var(--border); border-radius: 0 4px 4px 0; color: #6f6c82; background: #faf9fe; cursor: pointer; font-size: 10px; font-weight: 700; }
+.pin-toggle:hover { color: var(--primary); background: #f1efff; }
+.otp-destino { margin-top: -2px; color: #3c6a34; font-weight: 600; }
+
+/* ---- Mi Cuenta: perfil + historial de pedidos y facturas ---- */
+.cuenta-panel { width: min(520px, 100%); }
+.cuenta-perfil { display: grid; gap: 9px; padding: 16px; border: 1px solid var(--border); border-radius: 6px; background: #faf9fe; }
+.cuenta-perfil > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.factura-etiqueta { display: block; color: #88869a; font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.cuenta-perfil strong { font-size: 11px; text-align: right; word-break: break-word; }
+.cuenta-historial-titulo { margin: 20px 0 11px; display: flex; align-items: center; justify-content: space-between; }
+.cuenta-historial-titulo h3 { margin: 0; font-size: 14px; letter-spacing: -.02em; }
+.cuenta-refrescar { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 4px; background: transparent; color: #6f6c82; cursor: pointer; }
+.cuenta-refrescar:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); }
+.cuenta-refrescar:disabled { opacity: .55; cursor: wait; }
+.cuenta-estado { min-height: 130px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #88869a; text-align: center; }
+.cuenta-estado p { margin: 0; font-size: 11px; }
+.cuenta-pedidos { flex: 1; overflow: auto; display: grid; align-content: start; gap: 12px; }
+.cuenta-pedido { padding: 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+.cuenta-pedido-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.cuenta-pedido-top > div { display: flex; flex-direction: column; gap: 3px; }
+.cuenta-pedido-top strong { font-size: 13px; }
+.cuenta-pedido-top span:not(.admin-badge) { color: #6f6c82; font-size: 11px; }
+.cuenta-pedido-ref { margin: 8px 0 0; color: #88869a; font-size: 9px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.cuenta-items { margin: 10px 0 0; padding-left: 15px; display: grid; gap: 3px; color: #565367; font-size: 10px; line-height: 1.5; }
+.cuenta-pedido-actions { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+.cuenta-pedido-actions .button-secondary { min-height: 34px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 10px; }
+.cuenta-cancelar { color: var(--destructive); }
+.cuenta-cancelar:hover:not(:disabled) { border-color: var(--destructive); }
+.cuenta-salir { margin-top: 14px; }
+
+/* ---- Factura digital compartida (tienda + CRM) ---- */
+.factura-dialog { width: min(820px, 100%); max-width: 100%; max-height: 90vh; padding: 0; border: 0; border-radius: 6px; background: var(--background); color: var(--foreground); box-shadow: 0 20px 60px #24213a40; }
+.factura-dialog::backdrop { background: rgba(29, 27, 43, .55); }
+.factura-card { max-height: 90vh; overflow: auto; padding: 22px 26px 26px; }
+.factura-barra { padding-bottom: 14px; }
+.factura-barra h2 { margin-bottom: 0; }
+.factura-estado { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #777588; font-size: 12px; }
+.factura-estado p { margin: 0; }
+.factura-documento { margin-top: 18px; padding: 24px; border: 1px solid var(--border); border-radius: 4px; background: #fff; color: #24213a; }
+.factura-cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding-bottom: 16px; border-bottom: 2px solid #3b2f8f; }
+.factura-marca { display: flex; align-items: center; gap: 11px; }
+.factura-marca .brand-mark { width: 40px; height: 40px; font-size: 15px; }
+.factura-marca strong { display: block; font-size: 17px; letter-spacing: -.04em; }
+.factura-marca span:not(.brand-mark) { color: #777588; font-size: 10px; }
+.factura-numero { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.factura-numero .section-kicker { color: #6a687c; }
+.factura-numero strong { font-size: 15px; }
+.factura-numero > span:last-child { color: #88869a; font-size: 10px; }
+.factura-meta { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 11px 0; border-bottom: 1px solid var(--border); color: #777588; font-size: 9px; }
+.factura-meta strong { color: #4f4d62; }
+.factura-bloques { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 18px 0; }
+.factura-bloques p { margin: 5px 0 0; font-size: 11px; line-height: 1.6; }
+.factura-items { width: 100%; border-collapse: collapse; font-size: 10px; }
+.factura-items th { padding: 9px 8px; text-align: left; background: #f4f3fa; color: #6a687c; font-size: 8px; letter-spacing: .07em; text-transform: uppercase; }
+.factura-items td { padding: 9px 8px; border-bottom: 1px solid #e7e5ef; }
+.factura-items td:nth-child(n+3), .factura-items th:nth-child(n+3) { text-align: right; }
+.factura-items span { color: #777588; }
+.factura-vacio { text-align: center; color: #88869a; }
+.factura-totales { width: min(340px, 100%); margin: 16px 0 0 auto; display: grid; gap: 7px; }
+.factura-totales > div { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; }
+.factura-totales > div > span { color: #777588; }
+.factura-gran-total { margin-top: 5px; padding-top: 9px; border-top: 2px solid #3b2f8f; font-size: 14px !important; }
+.factura-pago { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+.factura-pago p { margin: 5px 0 0; display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; }
+.factura-pie { margin-top: 18px; padding-top: 12px; border-top: 1px dashed var(--border); color: #88869a; font-size: 9px; line-height: 1.5; }
+.factura-pie p { margin: 0 0 3px; }
+.factura-acciones { margin-top: 16px; display: flex; gap: 10px; }
+.factura-acciones .checkout-button { margin-top: 0; }
+.admin-factura-btn { min-height: 30px; padding: 0 9px; display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); border-radius: 4px; background: transparent; color: var(--primary); cursor: pointer; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.admin-factura-btn:hover { border-color: var(--primary); background: #f1efff; }
+.admin-detalle-actions { margin-top: 12px; }
+
 @media (max-width: 900px) {
   .site-header { padding: 0 4%; }
   .header-actions { gap: 12px; }
@@ -437,6 +513,14 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .footer-end { grid-column: 1 / -1; justify-self: start; align-items: flex-start; }
   .footer-copy { font-size: 7px; }
   .cart-panel { padding: 22px 18px; }
+  .pin-toggle span { display: none; }
+  .pin-field input { padding-right: 48px; }
+  .factura-card { padding: 18px 14px; }
+  .factura-documento { padding: 16px; }
+  .factura-cabecera { flex-direction: column; }
+  .factura-numero { align-items: flex-start; }
+  .factura-bloques, .factura-pago { grid-template-columns: 1fr; }
+  .factura-acciones { flex-direction: column; }
 }
 
 /* ============================ CRM /admin/ ============================ */
@@ -564,6 +648,21 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .reviews-grid { grid-template-columns: 1fr; }
   .contact-wrapper { grid-template-columns: 1fr; gap: 20px; }
   .contact-section { padding: 0 9% 60px; }
+}
+
+/* Solo el documento se imprime: ocultamos la interfaz sin desmontarla. */
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff !important; }
+  body * { visibility: hidden !important; }
+  .factura-documento, .factura-documento * { visibility: visible !important; }
+  .factura-documento {
+    position: absolute; top: 0; left: 0; width: 100%; max-width: none;
+    margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .factura-no-print { display: none !important; }
+  .factura-dialog, .factura-dialog::backdrop { background: #fff !important; border: 0 !important; box-shadow: none !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

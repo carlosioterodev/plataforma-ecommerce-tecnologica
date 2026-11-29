@@ -196,12 +196,13 @@ porque la URL gratuita de ngrok cambia. Si aparece ERR_NGROK_6024, pulsa
 
 python scripts/verificacion/verificar_g6_next.py            # catálogo y cuenta
 python scripts/verificacion/verificar_g6_next_flujo.py      # bloqueo, login, pago real
-python scripts/verificacion/verificar_g6_next_extra.py      # registro, reserva, cancelación
+python scripts/verificacion/verificar_g6_next_extra.py      # OTP, reserva, cancelación, historial/factura
 python scripts/verificacion/verificar_g6_next_movil.py      # vista móvil sin desbordes
-python scripts/verificacion/verificar_admin.py              # CRM: login PIN, KPIs, tablas, logout
+python scripts/verificacion/verificar_admin.py              # CRM: login PIN, KPIs, factura en la API, logout
 python scripts/verificacion/verificar_ngrok.py              # túnel + aviso Visit Site
 
 Comprueban: 18 productos, botón visible en la cabecera, pago bloqueado sin
-cuenta, registro/login, reserva de stock, pago real y cancelación con PagaYa,
-sin errores de consola. Antes del flujo real: ./scripts/arrancar-todo.sh reset
+cuenta, registro/login, reserva de stock, pago real, cancelación con PagaYa,
+historial autenticado con factura y vista de facturación del CRM, sin errores
+de consola. Antes del flujo real: ./scripts/arrancar-todo.sh reset
 ================================================================================

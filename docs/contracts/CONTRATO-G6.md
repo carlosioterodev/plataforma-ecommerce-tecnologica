@@ -76,9 +76,28 @@ solo desde el CRM con la cookie de administrador.
 | POST | `/api/clientes/otp/enviar` | `{telefono, pin, canal?}` (`canal` = `email` por defecto o `sms`) | `200 {telefono, nombre, canal, entregadoPor, expiraEn, dev}` + `codigo` solo si `otp.dev=true` | `400` formato; `401` PIN incorrecto; `429` tras 5 intentos/minuto; `503` BD |
 | POST | `/api/clientes/otp/verificar` | `{telefono, codigo}` (6 dígitos) | `200 {autenticado:true, telefono, nombre, creadoEn}` + `Set-Cookie: g6_cliente_sesion=<token>; HttpOnly; SameSite=Strict; Max-Age=1800` | `400` formato; `401` código incorrecto, agotado o reutilizado; `429`; `503` BD |
 | GET | `/api/clientes/sesion` | cookie `g6_cliente_sesion` | `200 {autenticado, telefono}` | `429`; `503` |
+| GET | `/api/clientes/mis-pedidos` | cookie `g6_cliente_sesion` | `200 {telefono, pedidos:[...]}`; solo los pedidos de ese teléfono, ordenados por id descendente | `401` sin sesión; `405` otro método; `429`; `503` PagaYa/base no responde |
 | POST | `/api/clientes/logout` | cookie `g6_cliente_sesion` | `200 {autenticado:false}` + cookie expirada | `429` |
 | GET | `/api/clientes/{telefono}` | cookie `g6_admin` | `200` cliente sin credenciales (CRM) | `401` sin sesión admin; `404` inexistente; `429`; `503` |
 | GET | `/api/clientes` | cookie `g6_admin` | `200` últimos 100 clientes (CRM) | `401` sin sesión admin; `429`; `503` |
+
+**Historial del cliente (Fase 2C-1).** `/api/clientes/mis-pedidos` toma el teléfono
+**únicamente** de la cookie opaca `g6_cliente_sesion`; `?telefono=` o un cuerpo JSON
+jamás amplían la respuesta (`401` si no hay sesión). Cada elemento de `pedidos`
+incluye `id, estado, monto, referencia, cobroPagaYa, venceEn, creadoEn, telefono,
+nombre, descripcion, detalle, items, subtotal, total, moneda, numeroFactura,
+estadoFactura` y `factura`. `items` trae `productoId, nombre, marca, cantidad,
+precioUnitario, subtotal` con el precio guardado en el pedido; `total` es el `monto`
+del pedido y `subtotal` la suma de líneas. Si hay cobros `PENDIENTE`, el servidor
+los sincroniza con PagaYa antes de responder: sin conexión devuelve el `503` limpio
+ya descrito, nunca un estado viejo como si estuviera vigente.
+
+La metadata de `factura` es **derivada del pedido** (no hay tabla `factura` ni se
+emite un comprobante fiscal): `{numero, serie, fecha, estado, emitida, referencia,
+cobroPagaYa, total, moneda}`. `numero` es estable (`G6-F00000009`), `estado` vale
+`PENDIENTE | EMITIDA | REEMBOLSADA | ANULADA` según el pedido, y `emitida` solo es
+`true` en `PAGADO`. Sirve a la vista de facturación del CRM sin inventar impuestos
+ni datos que la base no guarda.
 
 El alta de clientes **solo la hace el administrador**, desde el formulario del
 panel `/admin/` (pestaña Clientes) o llamando a esta ruta con la cookie `g6_admin`.
@@ -155,8 +174,10 @@ está limitado a 5 intentos por minuto e IP (429 + `Retry-After`).
 
 `resumen` = `{pedidos, pagados, pendientes, cancelados, clientes, productos,
 ingresos, stockBajo, reservado}`; `ingresos` suma solo pedidos `PAGADO`. Cada pedido
-incluye además `telefono, nombre, descripcion, detalle` además de los campos de
-`GET /api/pedidos/{id}`. Cada cliente incluye `telefono, nombre, email, creadoEn`.
+usa la misma vista de facturación que `/api/clientes/mis-pedidos`: campos de
+`GET /api/pedidos/{id}` más `telefono, nombre, descripcion, detalle, items,
+subtotal, total, moneda, numeroFactura, estadoFactura` y `factura`. Cada cliente
+incluye `telefono, nombre, email, creadoEn`.
 No hay rutas para modificar pedidos ni productos; el alta de clientes usa
 `POST /api/clientes` con la cookie `g6_admin`.
 

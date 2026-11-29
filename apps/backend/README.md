@@ -90,6 +90,15 @@ psql -h localhost -p 5433 -U pagaya -d tienda_g6 -f sql/02-inventario.sql
 | POST | `/api/clientes/otp/enviar` | Valida el PIN y emite un código OTP de 6 dígitos (5 min) por correo o consola | 200 `{telefono, canal, entregadoPor, expiraEn, dev}` | 400, 401, 429, 503 |
 | POST | `/api/clientes/otp/verificar` | Verifica el código y fija la cookie `g6_cliente_sesion` (30 min) | 200 cliente + `Set-Cookie` | 400, 401, 429, 503 |
 | GET | `/api/clientes/sesion` · POST `/api/clientes/logout` | Consulta y cierra la sesión del cliente | 200 | 429 |
+| GET | `/api/clientes/mis-pedidos` | Historial del cliente autenticado: solo su teléfono, con líneas, total, cobro PagaYa y factura derivada | 200 `{telefono, pedidos}` | 401, 405, 429, 503 |
+
+El historial (`GET /api/clientes/mis-pedidos`) obtiene el teléfono solo de la
+cookie `g6_cliente_sesion`: ni `?telefono=` ni el cuerpo pueden cambiar el filtro.
+Cada pedido lleva `items` (nombre, marca, cantidad, precio y subtotal guardados),
+`subtotal`, `total`, `cobroPagaYa`, `estado` y `factura` con metadata derivada del
+pedido (`numero`, `fecha`, `estado`, `emitida`, `referencia`, `total`, `moneda`).
+No hay tabla de facturas: `emitida` es `true` solo en pedidos `PAGADO`. Los cobros
+`PENDIENTE` se sincronizan con PagaYa; si no responde, la ruta devuelve `503` limpio.
 
 ### CRM (consulta + alta de clientes)
 

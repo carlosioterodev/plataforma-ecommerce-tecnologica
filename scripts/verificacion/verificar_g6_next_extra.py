@@ -6,6 +6,7 @@ cancelación del cliente exige credenciales propias, el login en dos pasos
 """
 
 import json
+from decimal import Decimal, ROUND_HALF_UP
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -197,6 +198,47 @@ if admin:
         comprobar('35) CRM expone líneas', isinstance(primero.get('items'), list), True)
 else:
     print('33-35) CRM facturación omitida: admin.pin no es texto plano')
+
+# Fase 2C-2: factura digital con autorización estricta y desglose de ITBMS.
+if pedidos:
+    pid = pedidos[0]['id']
+    ruta_factura = f'/api/pedidos/{pid}/factura'
+    estado, _ = api('GET', ruta_factura, None, ip(18))
+    comprobar('36) factura sin sesión', estado, 401)
+
+    estado, factura = api('GET', ruta_factura, None, {**ip(19), 'Cookie': cookie})
+    comprobar('37) factura del cliente dueño', estado, 200)
+    comprobar('38) número FAC-2026', factura.get('numero'), f'FAC-2026-{int(pid):04d}')
+    comprobar('39) comercio G6 TechStore', factura.get('comercio', {}).get('nombre'), 'G6 TechStore')
+    comprobar('40) comercio Panamá', factura.get('comercio', {}).get('pais'), 'Panamá')
+    comprobar('41) cliente de la factura', factura.get('cliente', {}).get('telefono'), '60000001')
+    comprobar('42) correo del cliente', factura.get('cliente', {}).get('email'), 'ana.perez@test.pa')
+    comprobar('43) productos facturados', isinstance(factura.get('items'), list) and len(factura['items']) > 0, True)
+    comprobar('44) método PagaYa', factura.get('paymentMethod'), 'PagaYa')
+    comprobar('45) transactionId', factura.get('transactionId') is not None, True)
+    comprobar('46) timestamp', bool(factura.get('timestamp')), True)
+
+    cobrado = Decimal(str(factura['pago']['montoCobrado']))
+    base = (cobrado / Decimal('1.07')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    comprobar('47) subtotal con ITBMS incluido', Decimal(str(factura['subtotal'])), base)
+    comprobar('48) ITBMS 7%', Decimal(str(factura['totalImpuestos'])), cobrado - base)
+    comprobar('49) gran total = importe cobrado', Decimal(str(factura['granTotal'])), cobrado)
+    comprobar('50) sin credenciales en la factura', 'pin_hash' not in json.dumps(factura), True)
+
+    if admin:
+        estado, _ = api('GET', ruta_factura, None, {**ip(20), 'Cookie': admin})
+        comprobar('51) factura con cookie admin', estado, 200)
+        estado, reto2 = api('POST', '/api/clientes/otp/enviar',
+                            {'telefono': '60000002', 'pin': '4321'}, ip(21))
+        comprobar('52) OTP cliente ajeno', estado, 200)
+        estado, _, cab2 = api('POST', '/api/clientes/otp/verificar',
+                              {'telefono': '60000002', 'codigo': reto2.get('codigo')}, ip(22), True)
+        cookie2 = cab2.get('set-cookie', '').split(';')[0]
+        comprobar('53) sesión cliente ajeno', estado, 200)
+        estado, _ = api('GET', ruta_factura, None, {**ip(23), 'Cookie': cookie2})
+        comprobar('54) factura de otro cliente', estado, 403)
+else:
+    print('36-54) factura omitida: no hay pedidos en el historial')
 
 print('errores:', errores)
 if errores:

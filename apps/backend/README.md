@@ -81,7 +81,8 @@ psql -h localhost -p 5433 -U pagaya -d tienda_g6 -f sql/02-inventario.sql
 
 | Método | Ruta | Qué hace | Éxito | Errores |
 | --- | --- | --- | --- | --- |
-| GET | `/api/salud` | Estado del backend y de la conexión con PagaYa | 200 | — |
+| GET | `/api/salud` | Estado, URL configurada de PagaYa (`pagayaUrl`), si hay clave (`apiKeyConfigurada`, nunca la clave) y conexión | 200 | — |
+| POST | `/api/clientes/registro` | Alta **pública** `{nombre, telefono, email, pin}`; guarda el cliente con PBKDF2 y devuelve `{cliente, desafio}` con el OTP ya disparado | 201 | 400, 405, 409, 429 (5/min por IP), 503 |
 | GET | `/api/productos` | Catálogo real con `stock` disponible, `reservado` y `stockBajo` | 200 lista | 503 |
 | POST | `/api/pedidos` | Crear pedido + cobro `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}`; cabecera opcional `Idempotency-Key` | 201 `{id, estado:"PENDIENTE"}` | 400, 409, 413, 422, 429, 503 |
 | GET | `/api/pedidos/{id}` | Consultar pedido (verifica el pago en PagaYa) | 200 `{id, estado, monto}` | 404, 429, 503 |
@@ -119,9 +120,12 @@ oficial ni se inventa RUC o dirección.
 | GET | `/api/admin/datos` | `{resumen, pedidos, clientes, productos}` | 200 | 401 |
 
 `POST /api/clientes`, `GET /api/clientes` y `GET /api/clientes/{telefono}` requieren
-la cookie; el login de clientes, el polling de pedidos y el catálogo siguen públicos.
-El alta de prueba de `scripts/arrancar-todo.sh reset` se hace por SQL. El PIN se
-compara solo en el servidor y nunca se guarda en el navegador.
+la cookie; también siguen públicos el login de clientes, el registro
+`/api/clientes/registro`, el polling de pedidos y el catálogo. El alta de prueba
+de `scripts/arrancar-todo.sh reset` se hace por SQL. El PIN se compara solo en el
+servidor y nunca se guarda en el navegador. El modal de la tienda uses las
+pestañas «Iniciar sesión» y «Crear cuenta»: en registro envía los cuatro campos
+una sola vez y continúa con el código OTP hasta «Mi Cuenta».
 
 Los orígenes CORS se configuran en `cors.origenes` (separados por coma). Si no se
 define, se permite `http://localhost:8085` y el mismo origen de cada petición;
@@ -129,8 +133,9 @@ define, se permite `http://localhost:8085` y el mismo origen de cada petición;
 cuerpo se limita a 64 KB (413) y el JSON a 20 niveles (400).
 
 Límite por IP (ventana deslizante de 60 s, usa `X-Forwarded-For` si hay proxy):
-5 peticiones/min en `*/login` y `*/otp/*`, 60/min en el resto; al excederlo se
-responde `429` con `Retry-After`. `admin.pin` acepta texto plano o un hash
+5 peticiones/min en `*/login` y `*/otp/*`, 5/min en `/api/clientes/registro`
+(cupo propio) y 60/min en el resto; al excederlo se responde `429` con
+`Retry-After`. `admin.pin` acepta texto plano o un hash
 `pbkdf2$120000$salt$hash` generado con
 `java -cp tienda-g6.jar pa.ac.unachi.g6.util.Pbkdf2`.
 
@@ -144,7 +149,10 @@ servidor (`[OTP]`) para no bloquear la demo. La respuesta incluye
 La plantilla `tienda-g6.properties.example` documenta `smtp.host`, `smtp.puerto`,
 `smtp.usuario`, `smtp.clave` y `smtp.remitente`; los valores reales van en el
 properties ignorado por Git. El correo de cada cliente se registra desde el CRM
-`/admin/` o con `POST /api/clientes` (campo opcional `email`).
+`/admin/` o con `POST /api/clientes` (campo opcional `email`); en el alta pública
+`/api/clientes/registro` el correo es obligatorio porque es el destino del código.
+Para la demo sin Gmail, dejar `smtp.habilitado=false` y `otp.dev=true`: el código
+aparece en el modal y en `~/.cache/g6-run/g6-backend.log`.
 
 El formato único de error es el mismo del contrato de PagaYa
 (`{timestamp, status, error, mensaje, ruta, detalles}`).
@@ -190,11 +198,15 @@ API Key ni el error crudo de red.
 
 ```bash
 ./scripts/arrancar-todo.sh --pagaya-url https://SERVIDOR:8443/
+./scripts/arrancar-todo.sh --pagaya-url https://SERVIDOR:8443/ --pagaya-key <KEY>
 ```
 
-Reescribe **solo** `pagaya.url`, conserva la clave/PIN/puerto y reinicia únicamente
-el backend Java (~2 s si el jar está al día). No levanta Docker ni reconstruye el
-frontend. Para volver al kit local:
+Reescribe `pagaya.url` y, si se da `--pagaya-key`, la API Key (canónica y alias);
+conserva PIN/puerto/base de datos y reinicia únicamente el backend Java (~2 s si
+el jar está al día). No levanta Docker, no borra la BD ni reconstruye el frontend.
+Antes de conmutar comprueba `/api/salud` de PagaYa y después valida que
+`http://localhost:8085/api/salud` informe la URL pedida con `pagaYa=OK`.
+Para volver al kit local:
 
 ```bash
 ./scripts/arrancar-todo.sh --pagaya-url http://localhost:8090

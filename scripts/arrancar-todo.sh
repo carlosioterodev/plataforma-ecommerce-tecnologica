@@ -6,6 +6,8 @@
 #   ./scripts/arrancar-todo.sh --entrega    → modo ENTREGA (8081 + PagaYa del docente)
 #   ./scripts/arrancar-todo.sh --pagaya-url https://SERVIDOR:8443
 #                                 → cambia pagaya.url y reinicia SOLO Java (~2 s en la demo)
+#   ./scripts/arrancar-todo.sh --pagaya-url URL --pagaya-key KEY
+#                                 → además rota la API Key si el docente la entrega
 #   ./scripts/arrancar-todo.sh status       → ver estado y URLs
 #   ./scripts/arrancar-todo.sh reset        → limpiar datos de prueba
 #   ./scripts/arrancar-todo.sh stop         → apagar backend y Docker
@@ -13,7 +15,8 @@
 # Opciones:
 #   --ip IP       IP/host de la PagaYa del docente (modo entrega)
 #   --api-key KEY API Key del comercio (modo entrega; si no, se pide oculta)
-#   --pagaya-url URL  cambia solo pagaya.url; NO toca Docker/frontend ni la API Key
+#   --pagaya-url URL  cambia pagaya.url; NO toca Docker/frontend ni la BD
+#   --pagaya-key KEY  con --pagaya-url: actualiza la API Key (nunca se imprime)
 #   G6_ADMIN_PIN  PIN del CRM /admin/ (si no, se pide oculta la primera vez)
 #   G6_SMTP_HABILITADO=true  activa el correo OTP (host/clave en tienda-g6.properties;
 #                 si falla, el código se imprime en consola y la demo sigue)
@@ -47,6 +50,7 @@ MODE="local"
 IP=""
 API_KEY=""
 URL_NUEVA=""
+CLAVE_NUEVA=""
 SKIP_COMPILE=0
 SKIP_FRONTEND_BUILD=0
 
@@ -79,6 +83,11 @@ while [ "$#" -gt 0 ]; do
       # Funciona solo o junto a start; con stop/status/reset es ambiguo.
       [ "$CMD" = "start" ] && CMD="cambiar-url"
       shift 2 ;;
+    --pagaya-key)
+      [ "$#" -ge 2 ] || die "--pagaya-key necesita una KEY"
+      CLAVE_NUEVA="$2"
+      [ "$CMD" = "start" ] && CMD="cambiar-url"
+      shift 2 ;;
     --no-compile) SKIP_COMPILE=1; shift ;;
     --no-build-frontend) SKIP_FRONTEND_BUILD=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -88,6 +97,12 @@ done
 
 if [ -n "$URL_NUEVA" ] && [ "$CMD" != "cambiar-url" ]; then
   die "--pagaya-url solo se usa con start (o solo); no con $CMD"
+fi
+if [ -n "$CLAVE_NUEVA" ] && [ "$CMD" != "cambiar-url" ]; then
+  die "--pagaya-key solo se usa junto a --pagaya-url"
+fi
+if [ "$CMD" = "cambiar-url" ] && [ -z "$URL_NUEVA" ]; then
+  die "--pagaya-key requiere --pagaya-url"
 fi
 
 mkdir -p "$RUN_DIR"
@@ -145,33 +160,55 @@ p.write_text("\n".join(salida) + "\n", encoding="utf-8")
 PY
 }
 
-# Reescribe SOLO pagaya.url: ni la API Key, ni el PIN, ni el puerto, ni SMTP.
-# Las barras finales se quitan aquí y también en PagaYaCliente (doble seguridad).
+# Reescribe pagaya.url y, si se entrega, la API Key (canónica + alias).
+# Ni el PIN, ni el puerto, ni SMTP, ni la BD. Las barras finales se quitan aquí
+# y también en PagaYaCliente (doble seguridad). La clave NUNCA se imprime.
 escribir_url_pagaya() {
-  python3 - "$PROPS" "$1" <<'PY'
+  python3 - "$PROPS" "$1" "${2:-}" <<'PY'
 import pathlib, re, sys
 from urllib.parse import urlparse
 
-ruta, url = sys.argv[1], sys.argv[2].strip().rstrip('/')
+ruta, url, clave = sys.argv[1], sys.argv[2].strip().rstrip('/'), sys.argv[3].strip()
 parsed = urlparse(url)
 if parsed.scheme not in ('http', 'https') or not parsed.netloc:
     raise SystemExit('URL de PagaYa inválida: usa http://host:puerto o https://host')
+if any(c.isspace() for c in clave):
+    raise SystemExit('La API Key no puede contener espacios')
 p = pathlib.Path(ruta)
 if not p.exists():
     raise SystemExit('No existe ' + ruta + '; arranca primero en modo local')
 lineas = p.read_text(encoding='utf-8').splitlines()
-salida, visto = [], False
+salida, vistos = [], set()
 for linea in lineas:
     m = re.match(r'^\s*([A-Za-z0-9._-]+)\s*=', linea)
-    if m and m.group(1) == 'pagaya.url':
-        salida.append('pagaya.url=' + url)
-        visto = True
-    else:
-        salida.append(linea)
-if not visto:
+    k = m.group(1) if m else None
+    if k == 'pagaya.url':
+        salida.append('pagaya.url=' + url); vistos.add(k); continue
+    if clave and k in ('pagaya.api_key', 'pagaya.apiKey'):
+        salida.append(k + '=' + clave); vistos.add(k); continue
+    salida.append(linea)
+if 'pagaya.url' not in vistos:
     salida.append('pagaya.url=' + url)
+if clave:
+    for k in ('pagaya.api_key', 'pagaya.apiKey'):
+        if k not in vistos:
+            salida.append(k + '=' + clave)
 p.write_text('\n'.join(salida) + '\n', encoding='utf-8')
 PY
+}
+
+# Comprobación acotada antes de conmutar: tunnel lento o URL mal escrita se
+# detecta en segundos, sin dejar la tienda apuntando a un servidor inexistente.
+verificar_pagaya_url() {
+  local url="$1" i
+  for i in $(seq 1 6); do
+    if curl -fsS --max-time 2 "$url/api/salud" >/dev/null 2>&1; then
+      say "PagaYa responde: $url/api/salud"
+      return 0
+    fi
+    sleep 1
+  done
+  die "No respondió $url/api/salud. Revisa la URL del profesor y vuelve a intentar."
 }
 
 # En el switch exprés solo compilamos si cambió algún .java desde el último jar.
@@ -406,16 +443,44 @@ do_cambiar_url() {
     http://*|https://*) ;;
     *) die "--pagaya-url debe empezar por http:// o https://" ;;
   esac
-  local inicio=$SECONDS puerto
+  while [ "${URL_NUEVA%/}" != "$URL_NUEVA" ]; do URL_NUEVA="${URL_NUEVA%/}"; done
+
+  verificar_pagaya_url "$URL_NUEVA"
+
+  local inicio=$SECONDS puerto salud
   backup_properties
   puerto="$(leer_propiedad "$PROPS" puerto)"
   [ -n "$puerto" ] || puerto="8081"
-  escribir_url_pagaya "$URL_NUEVA"
-  say "pagaya.url actualizado (API Key y PIN intactos)"
+  escribir_url_pagaya "$URL_NUEVA" "$CLAVE_NUEVA"
+  if [ -n "$CLAVE_NUEVA" ]; then
+    say "pagaya.url y API Key actualizados (PIN, puerto y BD intactos)"
+  else
+    say "pagaya.url actualizado (API Key, PIN, puerto y BD intactos)"
+  fi
   compilar_si_cambio
   PUERTO="$puerto"
   PAGA_BASE="$URL_NUEVA"
   start_backend
+
+  # La comprobación definitiva la hace el propio backend: /api/salud informa
+  # la URL normalizada y si realmente pudo conectar con PagaYa.
+  wait_http "Salud G6" "http://localhost:$PUERTO/api/salud" 15
+  salud="$(curl -fsS --max-time 12 "http://localhost:$PUERTO/api/salud")" \
+    || die "No se pudo leer /api/salud del backend en :$PUERTO"
+  python3 - "$salud" "$URL_NUEVA" <<'PY'
+import json, sys
+datos = json.loads(sys.argv[1])
+esperada = sys.argv[2].rstrip('/')
+url = str(datos.get('pagayaUrl', '')).rstrip('/')
+estado = datos.get('pagaYa')
+print('[G6] /api/salud -> pagayaUrl=%s · pagaYa=%s · apiKeyConfigurada=%s'
+      % (url, estado, datos.get('apiKeyConfigurada')))
+if url != esperada:
+    raise SystemExit('El backend no apunta a la URL solicitada')
+if estado != 'OK':
+    raise SystemExit('El backend no pudo conectar con PagaYa (pagaYa=SIN CONEXIÓN)')
+PY
+
   say "Backend :$puerto reiniciado en $((SECONDS - inicio)) s apuntando a $URL_NUEVA"
   say "Sin Docker, sin build de frontend. Volver: cp '$BACKUP' '$PROPS' && $0 --pagaya-url http://localhost:8090"
 }

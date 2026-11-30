@@ -14,6 +14,7 @@ import {
   enviarCodigo,
   misPedidos,
   obtenerProductos,
+  registrarCliente,
   verificarCodigo,
   type ClienteSesion,
   type G6Producto,
@@ -103,7 +104,10 @@ export function Storefront() {
 
   const [cliente, setCliente] = useState<ClienteSesion | null>(null)
   const [cuentaAbierta, setCuentaAbierta] = useState(false)
+  const [modoCuenta, setModoCuenta] = useState<'login' | 'registro'>('login')
+  const [nombreCuenta, setNombreCuenta] = useState('')
   const [telefono, setTelefono] = useState('')
+  const [correoCuenta, setCorreoCuenta] = useState('')
   const [pin, setPin] = useState('')
   const [verPin, setVerPin] = useState(false)
   const [cuentaError, setCuentaError] = useState('')
@@ -344,8 +348,8 @@ export function Storefront() {
       : cart.map((linea) => linea.product.id === id ? { ...linea, quantity: Math.min(quantity, tope) } : linea))
   }
 
-  // Las cuentas G6 las crea el administrador; la tienda solo permite iniciar sesión.
-  function abrirCuenta(mensaje = '') {
+  // Dos pestañas: inicio de sesión (por defecto) y registro público.
+  function abrirCuenta(mensaje = '', modo: 'login' | 'registro' = 'login') {
     setCuentaError(mensaje)
     setCuentaAviso('')
     setDestinoOtp('')
@@ -355,7 +359,23 @@ export function Storefront() {
     setCodigoOtp('')
     setCodigoDev('')
     setOtpPendiente(false)
+    setModoCuenta(modo)
+    setNombreCuenta('')
+    setCorreoCuenta('')
     setCuentaAbierta(true)
+  }
+
+  function cambiarModoCuenta(modo: 'login' | 'registro') {
+    setModoCuenta(modo)
+    setCuentaError('')
+    setCuentaAviso('')
+    setDestinoOtp('')
+    setOtpPorEmail(false)
+    setPin('')
+    setVerPin(false)
+    setCodigoOtp('')
+    setCodigoDev('')
+    setOtpPendiente(false)
   }
 
   function cerrarSesion() {
@@ -420,7 +440,16 @@ export function Storefront() {
     setCuentaError('')
     try {
       if (!otpPendiente) {
-        const desafio = await enviarCodigo({ telefono: telefono.trim(), pin })
+        // En registro el servidor ya guardó el cliente y disparó el OTP: no
+        // hacemos una segunda llamada a /otp/enviar (ahorra cupo y es atómico).
+        const desafio = modoCuenta === 'registro'
+          ? (await registrarCliente({
+              nombre: nombreCuenta.trim(),
+              telefono: telefono.trim(),
+              email: correoCuenta.trim(),
+              pin,
+            })).desafio
+          : await enviarCodigo({ telefono: telefono.trim(), pin })
         setPin('') // el PIN no permanece en el navegador
         setVerPin(false)
         setOtpPendiente(true)
@@ -746,13 +775,19 @@ export function Storefront() {
       </dialog>}
 
       {cuentaAbierta && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cuenta-title" onClick={(evento) => { if (evento.target === evento.currentTarget) setCuentaAbierta(false) }}>
-        <div className="modal-card"><div className="cart-heading"><div><span className="section-kicker">CUENTA G6</span><h2 id="cuenta-title">Iniciar sesión</h2></div><button className="icon-button" aria-label="Cerrar ventana de cuenta" onClick={() => setCuentaAbierta(false)}><X size={21} /></button></div>
-          <form className="modal-form" onSubmit={(evento) => void enviarCuenta(evento)}>
+        <div className="modal-card"><div className="cart-heading"><div><span className="section-kicker">CUENTA G6</span><h2 id="cuenta-title">{otpPendiente ? 'Verifica tu cuenta' : modoCuenta === 'registro' ? 'Crear cuenta' : 'Iniciar sesión'}</h2></div><button className="icon-button" aria-label="Cerrar ventana de cuenta" onClick={() => setCuentaAbierta(false)}><X size={21} /></button></div>
+          {!otpPendiente && <div className="modal-tabs" role="tablist" aria-label="Acceso a tu cuenta G6">
+            <button id="tabLogin" type="button" role="tab" aria-selected={modoCuenta === 'login'} aria-controls="panelCuenta" className={modoCuenta === 'login' ? 'modal-tab active' : 'modal-tab'} onClick={() => cambiarModoCuenta('login')}>Iniciar sesión</button>
+            <button id="tabRegistro" type="button" role="tab" aria-selected={modoCuenta === 'registro'} aria-controls="panelCuenta" className={modoCuenta === 'registro' ? 'modal-tab active' : 'modal-tab'} onClick={() => cambiarModoCuenta('registro')}>Crear cuenta</button>
+          </div>}
+          <form id="panelCuenta" role="tabpanel" aria-labelledby={modoCuenta === 'registro' ? 'tabRegistro' : 'tabLogin'} className="modal-form" onSubmit={(evento) => void enviarCuenta(evento)}>
+            {modoCuenta === 'registro' && !otpPendiente && <label className="form-field"><span>Nombre completo</span><input id="campoNombreCuenta" value={nombreCuenta} onChange={(evento) => setNombreCuenta(evento.target.value)} required minLength={3} maxLength={80} autoComplete="name" placeholder="Ana Pérez" /></label>}
             <label className="form-field"><span>Teléfono</span><input id="campoTelefonoCuenta" value={telefono} onChange={(evento) => setTelefono(evento.target.value)} required inputMode="tel" pattern="[0-9+ ]{7,15}" autoComplete="tel" placeholder="60000001" /></label>
+            {modoCuenta === 'registro' && !otpPendiente && <label className="form-field"><span>Correo electrónico</span><input id="campoCorreo" value={correoCuenta} onChange={(evento) => setCorreoCuenta(evento.target.value)} required type="email" maxLength={100} autoComplete="email" placeholder="ana@ejemplo.com" /></label>}
             {!otpPendiente && (
               <label className="form-field"><span>PIN</span>
                 <span className="pin-field">
-                  <input id="campoPin" value={pin} onChange={(evento) => setPin(evento.target.value)} required type={verPin ? 'text' : 'password'} inputMode="numeric" pattern="[0-9]{4}" autoComplete="current-password" placeholder="4 dígitos" />
+                  <input id="campoPin" value={pin} onChange={(evento) => setPin(evento.target.value)} required type={verPin ? 'text' : 'password'} inputMode="numeric" pattern="[0-9]{4}" autoComplete={modoCuenta === 'registro' ? 'new-password' : 'current-password'} placeholder="4 dígitos" />
                   <button id="btnVerPin" type="button" className="pin-toggle" aria-label={verPin ? 'Ocultar PIN' : 'Mostrar PIN'} aria-pressed={verPin} onClick={() => setVerPin((actual) => !actual)}>
                     {verPin ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                     <span>{verPin ? 'Ocultar PIN' : 'Mostrar PIN'}</span>
@@ -767,9 +802,9 @@ export function Storefront() {
             {otpPendiente && cuentaAviso && <p className="modal-note" role="status">{cuentaAviso}</p>}
             {otpPendiente && codigoDev && <p className="modal-note" role="status">Modo dev: <span id="codigoDev">{codigoDev}</span></p>}
             {cuentaError && <p className="form-error" role="alert">{cuentaError}</p>}
-            <button id="btnEnviarCuenta" className="checkout-button" disabled={cuentaEnviando}>{cuentaEnviando ? 'Un momento…' : otpPendiente ? 'Verificar código' : 'Enviar código'}</button>
+            <button id="btnEnviarCuenta" className="checkout-button" disabled={cuentaEnviando}>{cuentaEnviando ? 'Un momento…' : otpPendiente ? 'Verificar código' : modoCuenta === 'registro' ? 'Crear cuenta y enviar código' : 'Enviar código'}</button>
           </form>
-          <p className="modal-note">Las cuentas G6 las crea el administrador. Tu PIN y tu código nunca se guardan en el navegador.</p>
+          <p className="modal-note">Las cuentas G6 también pueden crearlas el administrador en el CRM. Tu PIN y tu código nunca se guardan en el navegador.</p>
         </div>
       </div>}
 

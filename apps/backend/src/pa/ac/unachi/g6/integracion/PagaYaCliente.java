@@ -54,6 +54,11 @@ public class PagaYaCliente {
         return urlBase;
     }
 
+    /** Solo para /api/salud: saber si hay una clave configurada sin revelarla. */
+    public boolean tieneApiKey() {
+        return !apiKey.isEmpty();
+    }
+
     public boolean disponible() {
         try {
             return "OK".equals(enviar("GET", "/api/salud", null, null).get("estado"));

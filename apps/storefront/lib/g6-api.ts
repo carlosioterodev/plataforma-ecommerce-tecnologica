@@ -38,6 +38,12 @@ export type DesafioOtp = {
   destino?: string | null
 }
 
+/** El alta pública devuelve el perfil y el desafío OTP ya disparado por el servidor. */
+export type RegistroPublico = {
+  cliente: ClienteSesion
+  desafio: DesafioOtp
+}
+
 export type ItemHistorial = {
   productoId: number
   nombre: string
@@ -153,7 +159,23 @@ export async function obtenerProductos(): Promise<G6Producto[]> {
   return Array.isArray(datos) ? datos : datos.productos ?? []
 }
 
-// No hay alta pública de clientes: las cuentas G6 las crea el administrador.
+/**
+ * Alta pública de clientes. El PIN se envía una sola vez: el servidor lo guarda
+ * con PBKDF2 y dispara el código OTP al correo (o al log si no hay SMTP).
+ */
+export async function registrarCliente(datos: {
+  nombre: string
+  telefono: string
+  email: string
+  pin: string
+}): Promise<RegistroPublico> {
+  const respuesta = await fetch(urlApi('/api/clientes/registro'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(datos),
+  })
+  return leerJson<RegistroPublico>(respuesta)
+}
 
 export async function iniciarSesion(datos: { telefono: string; pin: string }): Promise<ClienteSesion> {
   const respuesta = await fetch(urlApi('/api/clientes/login'), {

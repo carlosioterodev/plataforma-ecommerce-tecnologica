@@ -1,9 +1,11 @@
 """Verificación extra del storefront G6 (Playwright) + comprobaciones de API.
 
-Comprueba que el alta de clientes es solo admin (y acepta correo), que la
-cancelación del cliente exige credenciales propias, el login en dos pasos
-(PIN + OTP), la entrega/fallback del OTP, el flujo de compra en la web y la
-UX de la fase 2C-2: toggle del PIN, Mi Cuenta y factura imprimible.
+Comprueba que el alta administrativa sigue siendo solo admin (y acepta correo),
+que el registro público valida los 4 campos y tiene cupo propio de 5/min, que la
+salud informa la URL de PagaYa, que la cancelación del cliente exige credenciales
+propias, el login en dos pasos (PIN + OTP), la entrega/fallback del OTP, el flujo
+de compra en la web y la UX de la fase 2C-2: toggle del PIN, Mi Cuenta y factura
+imprimible.
 """
 
 import json
@@ -54,18 +56,41 @@ def ip(n):
     return {'X-Forwarded-For': f'203.0.113.{n}'}
 
 
-# El alta de clientes ya NO es pública: la cuenta de prueba la siembra el script de arranque.
+# El alta administrativa NO es pública: la cuenta de prueba la siembra el script de arranque.
 estado, _ = api('POST', '/api/clientes',
                 {'telefono': '60000009', 'nombre': 'No autorizado', 'pin': '1234'})
 comprobar('0) POST /api/clientes sin sesión admin', estado, 401)
+
+# Alta pública (Fase 2D): los 4 campos son obligatorios y el cupo es propio.
+# Los cuerpos están incompletos a propósito: el limitador corre ANTES del controlador,
+# así que ninguna de estas peticiones llega a escribir en la base.
+incompleto = {'nombre': 'Sin correo', 'telefono': '60000031', 'pin': '1234'}
+estado, error = api('POST', '/api/clientes/registro', incompleto, ip(30))
+comprobar('0a) registro sin email', estado, 400)
+comprobar('0b) error nombra el email', 'email' in json.dumps(error), True)
+estado, _ = api('POST', '/api/clientes/registro',
+                {'nombre': 'Sin pin', 'telefono': '60000032', 'email': 'sinpin@test.pa'}, ip(31))
+comprobar('0c) registro sin pin', estado, 400)
+for _ in range(4):  # 0a + 4 = 5 peticiones llenan el cupo de la MISMA IP
+    api('POST', '/api/clientes/registro', incompleto, ip(30))
+estado, _, cab = api('POST', '/api/clientes/registro', incompleto, ip(30), con_cabeceras=True)
+comprobar('0d) registro tras 5 intentos', estado, 429)
+comprobar('0e) 429 con Retry-After', bool(cab.get('retry-after')), True)
+# Misma IP: el cupo de registro está agotado, pero el de login/OTP está intacto.
+estado, _ = api('POST', '/api/clientes/otp/enviar',
+                {'telefono': '60000001', 'pin': '1234'}, ip(30))
+comprobar('0f) el registro no consume cupo de login', estado, 200)
 
 # La cancelación del cliente exige demostrar la propiedad con teléfono + PIN.
 estado, _ = api('POST', '/api/pedidos/999999/cancelar',
                 {'telefono': '60000001', 'pin': '9999'})
 comprobar('1) cancelar con PIN incorrecto', estado, 401)
 
-estado, _ = api('GET', '/api/salud')
+estado, salud = api('GET', '/api/salud')
 comprobar('2) salud del backend', estado, 200)
+comprobar('2b) salud informa pagayaUrl', bool(salud.get('pagayaUrl')), True)
+comprobar('2c) salud informa apiKeyConfigurada sin clave',
+          isinstance(salud.get('apiKeyConfigurada'), bool) and 'apiKey' not in salud, True)
 
 estado, _ = api('GET', '/api/clientes/mis-pedidos', None, ip(8))
 comprobar('2a) historial sin sesión', estado, 401)
@@ -137,10 +162,20 @@ with sync_playwright() as p:
     page.evaluate('localStorage.clear()')
     page.reload(wait_until='networkidle')
 
-    # Alta pública eliminada: la cabecera solo ofrece inicio de sesión.
+    # El modal ofrece inicio de sesión (por defecto) y alta pública.
     print('18) cabecera:', page.locator('#estadoCliente').inner_text(),
           '| pestaña crear cuenta:', page.get_by_role('tab', name='Crear cuenta').count())
     page.locator('#btnRegistrar').click()
+    comprobar('18-tabs) pestañas del modal',
+              [t.inner_text() for t in page.get_by_role('tab').all()],
+              ['Iniciar sesión', 'Crear cuenta'])
+    comprobar('18-tab-defecto) login activo por defecto',
+              page.locator('#tabLogin').get_attribute('aria-selected'), 'true')
+    page.locator('#tabRegistro').click()
+    comprobar('18-tab-registro) campos del alta pública',
+              all(page.locator(sel).is_visible() for sel in
+                  ('#campoNombreCuenta', '#campoTelefonoCuenta', '#campoCorreo', '#campoPin')), True)
+    page.locator('#tabLogin').click()
 
     # Fase 2C-2: el PIN se puede revelar sin salir del campo.
     comprobar('18a) toggle de PIN visible', page.locator('#btnVerPin').is_visible(), True)

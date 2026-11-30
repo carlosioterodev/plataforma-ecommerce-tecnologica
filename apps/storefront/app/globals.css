@@ -346,6 +346,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .modal-tabs { display: flex; gap: 6px; margin-bottom: 18px; border-bottom: 1px solid var(--border); }
 .modal-tab { padding: 9px 12px; border: 0; border-bottom: 2px solid transparent; color: #777588; background: transparent; cursor: pointer; font-size: 11px; }
 .modal-tab.active { border-color: var(--primary); color: var(--primary); font-weight: 700; }
+.modal-tab:focus-visible, .pin-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .modal-form { display: grid; gap: 13px; }
 .form-field { display: grid; gap: 6px; color: #565367; font-size: 11px; }
 .form-field input { height: 40px; padding: 0 11px; border: 1px solid var(--border); border-radius: 4px; color: var(--foreground); background: #fff; font-size: 12px; }

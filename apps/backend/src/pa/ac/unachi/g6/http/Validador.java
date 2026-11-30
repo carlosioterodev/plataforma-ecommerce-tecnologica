@@ -107,10 +107,23 @@ public class Validador {
 
     /** Correo opcional del cliente (destino del OTP). Vacío equivale a no tenerlo. */
     public String correo(String campo) {
-        if (!json.containsKey(campo) || json.get(campo) == null) return null;
+        return correo(campo, false);
+    }
+
+    /** Correo obligatorio del registro público: es el destino del código OTP. */
+    public String correoObligatorio(String campo) {
+        return correo(campo, true);
+    }
+
+    private String correo(String campo, boolean obligatorio) {
         Object v = json.get(campo);
         String c = v instanceof String ? ((String) v).trim() : null;
-        if (c == null || c.isEmpty()) return null;
+        if (c == null || c.isEmpty()) {
+            if (obligatorio) {
+                errores.add(campo + ": es obligatorio y debe ser un correo válido (ej. ana@ejemplo.com)");
+            }
+            return null;
+        }
         if (c.length() > 100 || !c.matches("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")) {
             errores.add(campo + ": debe ser un correo válido (ej. ana@ejemplo.com)");
             return null;

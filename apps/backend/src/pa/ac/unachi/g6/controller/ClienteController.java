@@ -24,6 +24,9 @@ import java.util.Map;
  *
  * Contrato:
  *   POST /api/clientes                  {nombre, telefono, pin, email?} -> 201 (SOLO admin)
+ *   POST /api/clientes/registro         {nombre, telefono, email, pin} -> 201 (PÚBLICO)
+ *                                       guarda el cliente y dispara su OTP por email;
+ *                                       responde {cliente, desafio} (sin PIN ni hash)
  *   POST /api/clientes/login           {telefono, pin}         -> 200 {telefono, nombre, creadoEn}
  *   POST /api/clientes/otp/enviar      {telefono, pin, canal?} -> 200 desafío OTP
  *   POST /api/clientes/otp/verificar   {telefono, codigo}      -> 200 + cookie g6_cliente_sesion
@@ -36,7 +39,8 @@ import java.util.Map;
  * opaca y HttpOnly. El PIN NUNCA se devuelve ni se guarda en el navegador.
  *
  * Errores: 400 formato, 401 PIN/código incorrectos o sin sesión admin, 409 teléfono
- * repetido, 404 cliente inexistente, 503 base de datos no disponible.
+ * repetido, 404 cliente inexistente, 429 cupo de 5 registros/min por IP agotado,
+ * 503 base de datos no disponible.
  */
 public class ClienteController extends ManejadorBase {
 
@@ -61,6 +65,9 @@ public class ClienteController extends ManejadorBase {
         String m = p.getMetodo();
         if (s.size() < 2) return rutaNoEncontrada(p);
 
+        if (s.size() == 3 && "registro".equals(s.get(2))) {
+            return m.equals("POST") ? registrarPublico(p) : metodoNoPermitido(p);
+        }
         if (s.size() == 4 && "otp".equals(s.get(2)) && "enviar".equals(s.get(3)) && m.equals("POST")) {
             return enviarOtp(p);
         }
@@ -98,6 +105,26 @@ public class ClienteController extends ManejadorBase {
 
         Cliente c = servicio.registrar(nombre, telefono, pin, email);
         return Respuesta.creado(c.aMapa(), p.urlBase() + "/api/clientes/" + c.getTelefono());
+    }
+
+    /**
+     * Alta pública (Fase 2D): los cuatro campos son obligatorios. El PIN se guarda
+     * con PBKDF2(120000) y el código OTP se dispara AQUÍ MISMO, para que la web
+     * pase directamente al paso 2 sin una segunda llamada. El desafío respeta el
+     * modo dev y el fallback a consola de OtpService.
+     */
+    private Respuesta registrarPublico(Peticion p) {
+        Validador v = new Validador(p.cuerpoJson());
+        String nombre = v.texto("nombre", 80);
+        String telefono = v.telefono("telefono");
+        String email = v.correoObligatorio("email");
+        String pin = v.pin("pin");
+        v.terminar();                       // 400 con todos los errores de formato
+
+        Cliente c = servicio.registrar(nombre, telefono, pin, email);
+        Map<String, Object> desafio = otp.enviar(telefono, pin, "email");
+        Map<String, Object> cuerpo = Json.mapa("cliente", c.aMapa(), "desafio", desafio);
+        return Respuesta.creado(cuerpo, p.urlBase() + "/api/clientes/" + c.getTelefono());
     }
 
     private Respuesta login(Peticion p) {

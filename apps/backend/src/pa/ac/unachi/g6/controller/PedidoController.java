@@ -49,7 +49,7 @@ import java.util.Map;
  *                                items, total, cobroPagaYa y metadata de factura
  *
  * Rutas adicionales de apoyo:
- *   GET  /api/salud              estado del backend y de la conexión con PagaYa
+ *   GET  /api/salud              estado del backend, URL configurada de PagaYa y conexión
  *   GET  /api/pedidos            últimos 100 pedidos (SOLO admin del CRM)
  *   POST /api/pedidos/{id}/cancelar
  *                                admin: anula pendientes o reembolsa pagados;
@@ -88,7 +88,9 @@ public class PedidoController extends ManejadorBase {
             case "salud":
                 if (s.size() != 2 || !m.equals("GET")) return metodoNoPermitido(p);
                 return Respuesta.ok(Json.mapa("estado", "OK", "servicio", "G6 TechStore",
-                        "pagaYa", pagaYa.disponible() ? "OK" : "SIN CONEXIÓN"));
+                        "pagaYa", pagaYa.disponible() ? "OK" : "SIN CONEXIÓN",
+                        "pagayaUrl", pagaYa.urlBase(),
+                        "apiKeyConfigurada", pagaYa.tieneApiKey()));
 
             case "productos":
                 if (s.size() != 2 || !m.equals("GET")) return metodoNoPermitido(p);

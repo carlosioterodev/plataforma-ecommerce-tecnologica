@@ -30,13 +30,15 @@ Nuestra API **no** exige `X-Api-Key`: la autenticación es responsabilidad de Pa
   `Profundidad JSON máxima excedida (20)`.
 - Límite por IP con ventana deslizante de 60 segundos (cabecera
   `X-Forwarded-For` si hay proxy/ngrok): **5** peticiones/minuto en las rutas
-  `*/login` y `*/otp/*`, y **60** peticiones/minuto en el resto. Al excederlo,
-  `429 Too Many Requests` con `Retry-After` en segundos. El cupo se comparte entre
-  `/api/admin/login`, `/api/clientes/login` y las rutas OTP.
+  `*/login` y `*/otp/*`, **5** peticiones/minuto en `/api/clientes/registro`
+  (cupo propio, separado) y **60** peticiones/minuto en el resto. Al excederlo,
+  `429 Too Many Requests` con `Retry-After` en segundos. El cupo de autenticación
+  se comparte entre `/api/admin/login`, `/api/clientes/login` y las rutas OTP;
+  registrar una cuenta nueva **no** consume intentos de login.
 
 | Método | Ruta | Datos que recibe | Respuesta de éxito | Errores propios |
 | --- | --- | --- | --- | --- |
-| GET | `/api/salud` | — | `200 {"estado":"OK","servicio":"G6 TechStore","pagaYa":"OK\|SIN CONEXIÓN"}` | — |
+| GET | `/api/salud` | — | `200 {"estado":"OK","servicio":"G6 TechStore","pagaYa":"OK\|SIN CONEXIÓN","pagayaUrl":"http://...","apiKeyConfigurada":true\|false}` (nunca devuelve la clave) | — |
 | GET | `/api/productos` | — | `200` lista de 18 productos con `id, nombre, marca, precio, stock (disponible), stockTotal, reservado, stockBajo, umbralAlerta, rating, categoria, tipo` | `503` inventario no responde |
 | POST | `/api/pedidos` | `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}` + cabecera opcional `Idempotency-Key` | `201 {"id":9,"estado":"PENDIENTE","monto":219.00,"cobroPagaYa":12,"venceEn":"...","referencia":"G6-..."}` + cabecera `Location` | `400` datos; `409` conflicto o pedido en curso con la misma clave; `413` cuerpo >64 KB; `422` stock insuficiente, teléfono sin PagaYa o tope B/. 500 excedido; `429`; `503` PagaYa/base no responde |
 | GET | `/api/pedidos/{id}` | — | `200 {"id":9,"estado":"PAGADO\|PENDIENTE\|RECHAZADO\|ANULADO\|VENCIDO\|REEMBOLSADO","monto":219.00,...}`; si está `PENDIENTE`, consulta a PagaYa antes de responder | `404` pedido inexistente; `429`; `503` PagaYa no responde (JSON limpio; el frontend reintenta) |
@@ -50,8 +52,13 @@ llamada usa 5 s de conexión y 10 s de lectura. Si no hay respuesta (o PagaYa
 devuelve 502/503/504), las operaciones de pago responden
 `503 {"timestamp","status":503,"error":"Service Unavailable","mensaje":...,"ruta":...,"detalles":[]}`
 sin filtrar el error de red ni la API Key. `/api/salud` sigue en `200` con
-`pagaYa=SIN CONEXIÓN`. En la demo se puede cambiar la URL sin reconstruir nada:
-`./scripts/arrancar-todo.sh --pagaya-url https://SERVIDOR:8443/`.
+`pagaYa=SIN CONEXIÓN` e informa la `pagayaUrl` configurada y si hay clave
+(`apiKeyConfigurada`), sin revelarla nunca. En la demo se puede cambiar la URL
+sin reconstruir nada:
+`./scripts/arrancar-todo.sh --pagaya-url https://SERVIDOR:8443/`; si el docente
+entrega otra clave, añadir `--pagaya-key <KEY>` a ese mismo comando. El script
+comprueba primero `/api/salud` de PagaYa y, tras reiniciar Java, verifica que
+`/api/salud` del backend apunta a la URL pedida y que `pagaYa=OK`.
 
 **Idempotencia del checkout.** Si el navegador envía `Idempotency-Key`, el
 servidor la guarda en memoria (clave = teléfono + valor de la cabecera, TTL de
@@ -89,6 +96,7 @@ estructurada para la tienda y el CRM.
 | Método | Ruta | Cuerpo | Respuesta de éxito | Errores propios |
 | --- | --- | --- | --- | --- |
 | POST | `/api/clientes` | cookie `g6_admin` + `{nombre, telefono, pin, email?}` | `201 {telefono, nombre, email, creadoEn}` + `Location` | `400` formato (PIN de 4 dígitos, correo válido); `401` sin sesión admin; `409` teléfono o correo repetidos; `429`; `503` BD |
+| POST | `/api/clientes/registro` | **público** `{nombre, telefono, email, pin}` (los 4 obligatorios) | `201 {cliente, desafio}` + `Location`: guarda el cliente con hash PBKDF2(120000), dispara su OTP por email y devuelve el desafío ya emitido; la web pasa directo al paso 2 | `400` formato; `405` otro método; `409` teléfono o correo repetidos; `429` tras 5 registros/minuto por IP; `503` BD |
 | POST | `/api/clientes/login` | `{telefono, pin}` | `200` cliente sin credenciales (sin cookie; compatibilidad) | `400` formato; `401` teléfono o PIN incorrectos; `429` tras 5 intentos/minuto |
 | POST | `/api/clientes/otp/enviar` | `{telefono, pin, canal?}` (`canal` = `email` por defecto o `sms`) | `200 {telefono, nombre, canal, entregadoPor, expiraEn, dev}` + `codigo` solo si `otp.dev=true` | `400` formato; `401` PIN incorrecto; `429` tras 5 intentos/minuto; `503` BD |
 | POST | `/api/clientes/otp/verificar` | `{telefono, codigo}` (6 dígitos) | `200 {autenticado:true, telefono, nombre, creadoEn}` + `Set-Cookie: g6_cliente_sesion=<token>; HttpOnly; SameSite=Strict; Max-Age=1800` | `400` formato; `401` código incorrecto, agotado o reutilizado; `429`; `503` BD |
@@ -116,12 +124,14 @@ cobroPagaYa, total, moneda}`. `numero` es estable (`G6-F00000009`), `estado` val
 `true` en `PAGADO`. Sirve a la vista de facturación del CRM sin inventar impuestos
 ni datos que la base no guarda.
 
-El alta de clientes **solo la hace el administrador**, desde el formulario del
-panel `/admin/` (pestaña Clientes) o llamando a esta ruta con la cookie `g6_admin`.
-El correo es opcional y aparece en la tabla del CRM junto al teléfono; es el
-destino del código OTP. El kit siembra la cuenta de prueba (`60000001` /
-`Ana Perez`, `ana.perez@test.pa`) directamente por SQL en
-`scripts/arrancar-todo.sh reset`, sin llamar a esta ruta.
+El alta administrativa sigue en `/api/clientes` (cookie `g6_admin`, correo
+opcional, mismo formulario de la pestaña Clientes del CRM) para no romper el CRM
+ni los scripts de verificación. Además, la tienda ofrece el alta **pública**
+`POST /api/clientes/registro`: los cuatro campos son obligatorios, el correo es
+el destino del OTP y la respuesta trae el desafío ya generado, sin PIN ni hash.
+Tiene su propio cupo de 5/min por IP, independiente del login. El kit siembra la
+cuenta de prueba (`60000001` / `Ana Perez`, `ana.perez@test.pa`) directamente por
+SQL en `scripts/arrancar-todo.sh reset`, sin llamar a ninguna de las dos rutas.
 
 El PIN se guarda como hash **PBKDF2-HMAC-SHA256** con sal aleatoria de 16 bytes
 y **120000 iteraciones** (tabla `cliente`); los hashes antiguos de 60000
@@ -161,8 +171,12 @@ devuelve el código en la respuesta para probar sin correo; en entrega debe ser
 `false`. La caída al log no cambia el contrato ni invalida el código.
 
 En la web, «Iniciar sesión» vive en la **cabecera**, visible sin abrir el
-carrito; las cuentas las crea el administrador y el modal pide primero el PIN y
-después el código de 6 dígitos. El checkout solo permite pagar si hay una cuenta
+carrito. El modal `CUENTA G6` tiene dos pestañas: **Iniciar sesión** (por defecto,
+PIN + OTP) y **Crear cuenta** (nombre completo, teléfono, correo electrónico y
+PIN con botón de mostrar/ocultar). Registrar llama una sola vez a
+`/api/clientes/registro` y ya muestra el paso 2 con el código de 6 dígitos; al
+verificarlo se entra en `Mi Cuenta`. Las cuentas también puede crearlas el
+administrador desde el CRM. El checkout solo permite pagar si hay una cuenta
 activa (`g6Cliente` en `localStorage`); si no la hay, muestra un aviso y abre el
 modal. El modal de cobro pide de nuevo el PIN para autorizar «Cancelar cobro»:
 el navegador nunca lo guarda.

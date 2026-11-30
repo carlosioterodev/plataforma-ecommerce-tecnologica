@@ -26,8 +26,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Base de todos los controladores. Resuelve lo que se repite en cada petición:
  *  - Cabeceras CORS restringidas a cors.origenes y al mismo origen de la petición.
  *  - Cabeceras de seguridad y Cache-Control: no-store en TODA respuesta /api/*.
- *  - Límite por IP con ventana deslizante: 5 intentos/min en login y 60/min en
- *    el resto de la API (429 + Retry-After).
+ *  - Límite por IP con ventana deslizante: 5/min en login y OTP, 5/min en el
+ *    registro público (cupo propio) y 60/min en el resto (429 + Retry-After).
  *  - Responder OPTIONS (pregunta previa que hace el navegador antes de un POST).
  *  - Convertir errores (ApiException) en el formato JSON único de error.
  *  - Escribir la respuesta como JSON UTF-8 y registrar cada petición en la consola.
@@ -73,7 +73,7 @@ public abstract class ManejadorBase implements HttpHandler {
                 ex.sendResponseHeaders(204, -1);
             } else {
                 String ruta = ex.getRequestURI().getPath();
-                int reintento = LIMITADOR.rechazar(ipDe(ex), esRutaAuth(ruta));
+                int reintento = LIMITADOR.rechazar(ipDe(ex), esRutaAuth(ruta), esRutaRegistro(ruta));
                 if (reintento > 0) {
                     Respuesta r = error(429, "Demasiadas peticiones. Reintente en " + reintento + " segundos", ruta, null)
                             .conCabecera("Retry-After", String.valueOf(reintento));
@@ -138,6 +138,11 @@ public abstract class ManejadorBase implements HttpHandler {
         return ruta.endsWith("/login") || ruta.contains("/otp/");
     }
 
+    /** Alta pública: 5 registros/min por IP, sin consumir el cupo de login/OTP. */
+    private static boolean esRutaRegistro(String ruta) {
+        return ruta.endsWith("/registro");
+    }
+
     /** IP del cliente: primero X-Forwarded-For (ngrok/proxy), si no, la del socket. */
     private static String ipDe(HttpExchange ex) {
         String ip = ex.getRequestHeaders().getFirst("X-Forwarded-For");
@@ -153,18 +158,20 @@ public abstract class ManejadorBase implements HttpHandler {
     /**
      * Limitador deslizante por IP. Los tres controladores comparten la misma
      * instancia estática, de modo que los intentos contra /api/admin y
-     * /api/clientes/login consumen el mismo cupo de autenticación.
+     * /api/clientes/login consumen el mismo cupo de autenticación. El registro
+     * público tiene su propio cupo para no bloquear el login durante la demo.
      */
     private static final class Limitador {
         private static final long VENTANA_MS = 60 * 1000L;
         private static final int LIMITE_AUTH = 5;
+        private static final int LIMITE_REGISTRO = 5;
         private static final int LIMITE_GENERAL = 60;
         private static final int IP_MAXIMAS = 512;
 
         private final ConcurrentHashMap<String, Ventana> porIp = new ConcurrentHashMap<String, Ventana>();
 
         /** Devuelve los segundos que faltan, o 0 si la petición puede pasar. */
-        private int rechazar(String ip, boolean auth) {
+        private int rechazar(String ip, boolean auth, boolean registro) {
             long ahora = System.currentTimeMillis();
             Ventana ventana = porIp.get(ip);
             if (ventana == null) {
@@ -174,8 +181,8 @@ public abstract class ManejadorBase implements HttpHandler {
             }
             ventana.ultimoUso = ahora;
 
-            Deque<Long> tiempos = auth ? ventana.auth : ventana.general;
-            int limite = auth ? LIMITE_AUTH : LIMITE_GENERAL;
+            Deque<Long> tiempos = registro ? ventana.registro : (auth ? ventana.auth : ventana.general);
+            int limite = registro ? LIMITE_REGISTRO : (auth ? LIMITE_AUTH : LIMITE_GENERAL);
             int espera;
             synchronized (tiempos) {
                 while (!tiempos.isEmpty() && ahora - tiempos.peekFirst() >= VENTANA_MS) {
@@ -202,6 +209,7 @@ public abstract class ManejadorBase implements HttpHandler {
 
         private static final class Ventana {
             private final Deque<Long> auth = new ArrayDeque<Long>();
+            private final Deque<Long> registro = new ArrayDeque<Long>();
             private final Deque<Long> general = new ArrayDeque<Long>();
             private volatile long ultimoUso;
 

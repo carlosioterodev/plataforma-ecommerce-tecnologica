@@ -113,12 +113,15 @@ docker logs -f pagaya-db
 3.1) SWITCH EXPRÉS DE PAGAYA EN LA DEMO (≈2 s)
 --------------------------------------------------------------------------------
 
-./scripts/arrancar-todo.sh --pagaya-url https://SERVIDOR_DEL_DOCENTE:8443/
+./scripts/arrancar-todo.sh --pagaya-url https://SERVIDOR_DEL_DOCENTE:8443/ --pagaya-key KEY
 ./scripts/arrancar-todo.sh --pagaya-url http://localhost:8090   # volver al kit local
 
-Acepta la URL con o sin barra final; la normaliza. Solo reescribe pagaya.url
-y reinicia el backend Java (ni Docker, ni pnpm build, ni la API Key). Si hay
-fuentes Java más nuevas que tienda-g6.jar, compila antes; si no, reutiliza el jar.
+Acepta la URL con o sin barra final; la normaliza. Reescribe pagaya.url y, si se
+da --pagaya-key, también la API Key (nunca se imprime). No toca Docker, ni la BD,
+ni pnpm build, ni el PIN/puerto. Si hay fuentes Java más nuevas que tienda-g6.jar,
+compila antes; si no, reutiliza el jar. Antes de conmutar comprueba /api/salud
+del profesor; después verifica http://localhost:8085/api/salud: debe mostrar
+pagayaUrl con la URL pedida, pagaYa=OK y apiKeyConfigurada (sin revelar la clave).
 Con PagaYa caído, las operaciones de pago responden 503 JSON en 5 s (connect)
 o 10 s (lectura), sin caer el backend. /api/salud sigue en 200 con
 pagaYa=SIN CONEXIÓN.
@@ -139,19 +142,23 @@ Catálogo           http://localhost:8085/api/productos
 Pedidos (admin)    http://localhost:8085/api/pedidos
 Factura digital    http://localhost:8085/api/pedidos/{id}/factura (cookie admin o dueño)
 Clientes (admin)   http://localhost:8085/api/clientes
+Alta pública       POST http://localhost:8085/api/clientes/registro
 Datos CRM (admin)  http://localhost:8085/api/admin/datos
 API PagaYa         http://localhost:8090/api/salud
 Billetera PagaYa   http://localhost:8090/billetera
 Base de datos      localhost:5433 / tienda_g6 (usuario pagaya; clave la del script)
 
 Cuenta de prueba en PagaYa: 60000001  PIN 1234  (saldo B/. 600.00 tras reset)
-En la web, «Iniciar sesión» está en la cabecera; las cuentas las crea el
-administrador. Hay que tener una cuenta activa en la tienda para poder pagar.
+En la web, «CUENTA G6» está en la cabecera con dos pestañas: «Iniciar sesión»
+y «Crear cuenta» (nombre, teléfono, correo y PIN). Registrar crea la cuenta
+pública y muestra el OTP; también se pueden crear cuentas desde el CRM. Hay que
+tener una cuenta activa en la tienda para poder pagar.
 
-El login tiene dos pasos: PIN (con botón «Mostrar / Ocultar PIN» dentro del
+El acceso tiene dos pasos: PIN (con botón «Mostrar / Ocultar PIN» dentro del
 campo) y código OTP de 6 dígitos. El paso 2 muestra el correo enmascarado
 devuelto por el servidor; si SMTP está apagado, dice «Correo registrado: ...»
-y el código queda en el log. Tras entrar, la cabecera muestra «Hola, [Nombre]»
+y el código queda en el log (o en el modal con otp.dev=true). Tras entrar, la
+cabecera muestra «Hola, [Nombre]»
 y abre «Mi Cuenta»: perfil, historial de pedidos con estados, «Cancelar pedido»
 en los PENDIENTES y «Ver Factura» en todos.
 
@@ -213,13 +220,14 @@ porque la URL gratuita de ngrok cambia. Si aparece ERR_NGROK_6024, pulsa
 
 python scripts/verificacion/verificar_g6_next.py            # catálogo y cuenta
 python scripts/verificacion/verificar_g6_next_flujo.py      # bloqueo, login, pago real
-python scripts/verificacion/verificar_g6_next_extra.py      # OTP, Mi Cuenta, cancelación y factura imprimible
+python scripts/verificacion/verificar_g6_next_extra.py      # registro público, OTP, Mi Cuenta, cancelación y factura
 python scripts/verificacion/verificar_g6_next_movil.py      # vista móvil sin desbordes
 python scripts/verificacion/verificar_admin.py              # CRM: login, alta con correo, Facturas e impresión
 python scripts/verificacion/verificar_ngrok.py              # túnel + aviso Visit Site
 
 Comprueban: 18 productos, botón visible en la cabecera, pago bloqueado sin
-cuenta, registro/login de dos pasos con destino enmascarado, toggle del PIN,
+cuenta, registro público (validación, 429 y alta administrativa intacta),
+login/registro de dos pasos con destino enmascarado, toggle del PIN,
 reserva de stock, pago real, cancelación con PagaYa, «Hola, [Nombre]», panel
 Mi Cuenta con perfil/historial/estados y cancelación por cookie, factura
 digital 2C-2 (FAC-2026-000{id}, ITBMS 7%, autorización 401/403/404/405) y el

@@ -58,9 +58,11 @@ La plantilla `tienda-modelo` del kit original ya no forma parte del monorepo
 ./scripts/arrancar-todo.sh           # PostgreSQL + PagaYa + build + backend en :8085
 ```
 
-Abra `http://localhost:8085`, elija productos y pulse **Pagar con PagaYa**.
-En otra pestaña abra `http://localhost:8090/billetera`, ingrese con
-`60000001` y PIN `1234` y pague. El backend detecta el pago solo en unos 3 segundos.
+Abra `http://localhost:8085`, entre con **CUENTA G6** en la cabecera (o cree una cuenta
+pública con nombre, teléfono, correo y PIN y verifique el OTP), elija productos y pulse
+**Pagar con PagaYa**. En otra pestaña abra `http://localhost:8090/billetera`, ingrese con
+`60000001` y PIN `1234` y pague. El backend detecta el pago solo en unos 3 segundos y
+el portal **Mi Cuenta** permite ver la factura digital con ITBMS 7 %.
 
 ## 5. Arquitectura
 
@@ -72,16 +74,17 @@ PagaYa (servidor del docente):
 | Negocio | `service` | Reglas del dinero, estados del cobro, idempotencia, transacciones |
 | Datos | `repository` | SQL con JDBC y `PreparedStatement` sobre MariaDB/MySQL |
 
-Tienda Modelo (servidor de un grupo, que también es **cliente** de PagaYa):
+Tienda del Grupo 6 (servidor del comercio, que también es **cliente** de PagaYa):
 
-| Capa | Paquete | Responsabilidad |
+| Capa | Clases | Responsabilidad |
 | --- | --- | --- |
-| Presentación | `controller` + `web/index.html` | API propia de la tienda y su página |
-| Negocio | `service.PedidoService` | Reglas propias (stock) + coordinación del pago |
-| Integración | `integracion.PagaYaCliente` | Única clase que habla con PagaYa; guarda la API Key |
-| Datos | `repository` | En memoria (cada grupo lo pasa a MySQL/MariaDB) |
+| Vista | `apps/storefront` (export en `apps/backend/web/`) | Storefront Next.js estático; solo llama a `/api/*` del mismo origen, nunca a PagaYa. |
+| Presentación | `PedidoController`, `ClienteController`, `AdminController`, `http/` | API propia, CORS, sesiones, validación y errores JSON. |
+| Negocio | `service.PedidoService`, `ClienteService`, `OtpService` | Stock reservado, pin PBKDF2(120000), OTP, idempotencia y estados del pedido. |
+| Integración | `integracion.PagaYaCliente`, `ErrorPagaYa` | Única clase que habla con PagaYa; lee la API Key de `tienda-g6.properties`. |
+| Datos | `repository.PedidoRepository`, `InventarioRepository`, `ClienteRepository`, `OtpRepository` | JDBC/`PreparedStatement` sobre PostgreSQL `tienda_g6`. |
 
-**Orden sugerido de lectura:** `PagaYaApi.java` → `ComercioController.java` → `CobroService.java` → `BilleteraService.aprobar()` → `CobroRepository.java`. En la tienda: `TiendaModelo.java` → `PedidoService.java` → `PagaYaCliente.java`.
+**Orden sugerido de lectura:** `PagaYaApi.java` → `ComercioController.java` → `CobroService.java` → `BilleteraService.aprobar()` → `CobroRepository.java`. En la tienda: `TiendaG6.java` → `PedidoController.java` → `PedidoService.java` → `PagaYaCliente.java` → `PedidoRepository.java`. Guía completa en [`../architecture/DIAGRAMA_ARQUITECTURA_G6.md`](../architecture/DIAGRAMA_ARQUITECTURA_G6.md).
 
 ## 6. Pruebas realizadas en este kit
 

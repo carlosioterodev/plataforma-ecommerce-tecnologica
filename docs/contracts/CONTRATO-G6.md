@@ -15,7 +15,10 @@ La página **nunca** llama a PagaYa. La API Key y la URL de PagaYa viven solo en
 Base URL: `http://localhost:8081` en la entrega · `http://localhost:8085` en pruebas locales.
 Desde el móvil se usa la misma URL que cargó la página (`API_BASE = ''`: IP de la red o túnel ngrok).
 Todas las respuestas son JSON UTF-8. Las peticiones con cuerpo usan `Content-Type: application/json`.
-Nuestra API **no** exige `X-Api-Key`: la autenticación es responsabilidad de PagaYa.
+Nuestra API **no** exige la `X-Api-Key` de PagaYa (esa clave es solo servidor): la
+autenticación propia usa cookies opacas `HttpOnly` (`g6_admin` y
+`g6_cliente_sesion`) en las rutas de CRM, portal y factura; el catálogo, el alta
+pública y el polling son públicos.
 
 ### Perímetro HTTP y límites
 
@@ -36,15 +39,50 @@ Nuestra API **no** exige `X-Api-Key`: la autenticación es responsabilidad de Pa
   se comparte entre `/api/admin/login`, `/api/clientes/login` y las rutas OTP;
   registrar una cuenta nueva **no** consume intentos de login.
 
+**Catálogo de códigos de error propios** (formato único
+`{timestamp, status, error, mensaje, ruta, detalles}`):
+
+| Código | Significado en G6 |
+| --- | --- |
+| `400` | Campo ausente o inválido (PIN no numérico, correo mal formado, JSON con >20 niveles). |
+| `401` | Sin sesión admin/cliente, PIN o código OTP incorrectos, o credenciales de cancelación erróneas. |
+| `403` | El cliente autenticado intenta ver la factura o cancelar un pedido ajeno. |
+| `404` | Pedido, cliente o ruta inexistente (tras autorizar cuando aplica). |
+| `405` | Método HTTP no soportado en una ruta conocida. |
+| `409` | Teléfono/correo repetidos, cobro en curso con la misma `Idempotency-Key` o transición de estado inválida. |
+| `413` | Cuerpo mayor a 64 KB. |
+| `422` | Regla de negocio: stock insuficiente, teléfono sin cuenta PagaYa o monto > B/. 500. |
+| `429` | Cupo por IP agotado; se envía `Retry-After` en segundos. |
+| `503` | PostgreSQL o PagaYa no responden; mensaje limpio, sin error crudo ni API Key. |
+
+### Tabla A · Índice de todos los endpoints activos
+
 | Método | Ruta | Datos que recibe | Respuesta de éxito | Errores propios |
 | --- | --- | --- | --- | --- |
 | GET | `/api/salud` | — | `200 {"estado":"OK","servicio":"G6 TechStore","pagaYa":"OK\|SIN CONEXIÓN","pagayaUrl":"http://...","apiKeyConfigurada":true\|false}` (nunca devuelve la clave) | — |
 | GET | `/api/productos` | — | `200` lista de 18 productos con `id, nombre, marca, precio, stock (disponible), stockTotal, reservado, stockBajo, umbralAlerta, rating, categoria, tipo` | `503` inventario no responde |
-| POST | `/api/pedidos` | `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}` + cabecera opcional `Idempotency-Key` | `201 {"id":9,"estado":"PENDIENTE","monto":219.00,"cobroPagaYa":12,"venceEn":"...","referencia":"G6-..."}` + cabecera `Location` | `400` datos; `409` conflicto o pedido en curso con la misma clave; `413` cuerpo >64 KB; `422` stock insuficiente, teléfono sin PagaYa o tope B/. 500 excedido; `429`; `503` PagaYa/base no responde |
-| GET | `/api/pedidos/{id}` | — | `200 {"id":9,"estado":"PAGADO\|PENDIENTE\|RECHAZADO\|ANULADO\|VENCIDO\|REEMBOLSADO","monto":219.00,...}`; si está `PENDIENTE`, consulta a PagaYa antes de responder | `404` pedido inexistente; `429`; `503` PagaYa no responde (JSON limpio; el frontend reintenta) |
-| GET | `/api/pedidos/{id}/factura` | cookie `g6_admin` **o** `g6_cliente_sesion` del dueño | `200` factura digital `FAC-2026-000{id}` con comercio, cliente, líneas, subtotal, ITBMS 7%, gran total y pago PagaYa | `401` sin sesión válida; `403` cliente dueño de otro pedido; `404` pedido inexistente (ya autenticado); `405` otro método; `429`; `503` |
-| GET | `/api/pedidos` | cookie `g6_admin` | `200` últimos 100 pedidos (CRM, solo lectura) | `401` sin sesión admin; `429`; `503` |
-| POST | `/api/pedidos/{id}/cancelar` | **admin:** cookie `g6_admin` · **cliente:** cookie `g6_cliente_sesion` o `{telefono, pin}` | **admin:** `200` pedido `ANULADO` (pendiente) o `REEMBOLSADO` (pagado), con stock devuelto. **cliente:** `200` pedido propio `ANULADO`, solo si estaba `PENDIENTE` | `400` faltan credenciales del cliente; `401` credenciales incorrectas; `403` pedido de otro cliente; `404` inexistente; `409` cerrado o pagado (reembolso solo admin); `429`; `503` |
+| POST | `/api/pedidos` | `{telefono, nombre, descripcion, referencia, monto, detalle, items:[{id,cantidad}]}` + cabecera opcional `Idempotency-Key` | `201 {"id":9,"estado":"PENDIENTE","monto":219.00,"cobroPagaYa":12,"venceEn":"...","referencia":"G6-..."}` + `Location` | `400`, `409`, `413`, `422`, `429`, `503` |
+| GET | `/api/pedidos/{id}` | — | `200 {"id":9,"estado":"PAGADO\|PENDIENTE\|RECHAZADO\|ANULADO\|VENCIDO\|REEMBOLSADO","monto":219.00,...}`; si está `PENDIENTE`, consulta PagaYa antes de responder | `404`, `429`, `503` limpio (el frontend reintenta) |
+| GET | `/api/pedidos/{id}/factura` | cookie `g6_admin` **o** `g6_cliente_sesion` del dueño | `200` factura `FAC-2026-000{id}` con comercio, cliente, líneas, subtotal, ITBMS 7 %, gran total y pago PagaYa | `401`, `403`, `404`, `405`, `429`, `503` |
+| POST | `/api/pedidos/{id}/cancelar` | **admin:** cookie `g6_admin` · **cliente:** cookie `g6_cliente_sesion` o `{telefono, pin}` | **admin:** `200` `ANULADO` (pendiente) o `REEMBOLSADO` (pagado), con stock devuelto. **cliente:** `200` pedido propio `ANULADO`, solo si estaba `PENDIENTE` | `400`, `401`, `403`, `404`, `409`, `429`, `503` |
+| GET | `/api/pedidos` | cookie `g6_admin` | `200` últimos 100 pedidos (CRM, solo lectura) | `401`, `429`, `503` |
+| GET | `/api/clientes/mis-pedidos` | cookie `g6_cliente_sesion` | `200 {telefono, pedidos:[...]}`; solo los pedidos de ese teléfono | `401`, `405`, `429`, `503` |
+| POST | `/api/clientes/registro` | **público** `{nombre, telefono, email, pin}` (4 obligatorios) | `201 {cliente, desafio}` + `Location`: guarda con PBKDF2(120000) y dispara el OTP | `400`, `405`, `409`, `429` (5/min propios), `503` |
+| POST | `/api/clientes` | cookie `g6_admin` + `{nombre, telefono, pin, email?}` | `201 {telefono, nombre, email, creadoEn}` + `Location` | `400`, `401`, `409`, `429`, `503` |
+| POST | `/api/clientes/login` | `{telefono, pin}` | `200` cliente sin credenciales (sin cookie; compatibilidad) | `400`, `401`, `429` |
+| POST | `/api/clientes/otp/enviar` | `{telefono, pin, canal?}` (`email` por defecto o `sms`) | `200 {telefono, nombre, canal, entregadoPor, expiraEn, dev}` + `codigo` solo con `otp.dev=true` | `400`, `401`, `429`, `503` |
+| POST | `/api/clientes/otp/verificar` | `{telefono, codigo}` (6 dígitos) | `200 {autenticado:true, telefono, nombre, creadoEn}` + cookie `g6_cliente_sesion` (30 min) | `400`, `401`, `429`, `503` |
+| GET | `/api/clientes/sesion` | cookie `g6_cliente_sesion` | `200 {autenticado, telefono}` | `429`, `503` |
+| POST | `/api/clientes/logout` | cookie `g6_cliente_sesion` | `200 {autenticado:false}` + cookie expirada | `429` |
+| GET | `/api/clientes/{telefono}` | cookie `g6_admin` | `200` cliente sin credenciales (CRM) | `401`, `404`, `429`, `503` |
+| GET | `/api/clientes` | cookie `g6_admin` | `200` últimos 100 clientes (CRM) | `401`, `429`, `503` |
+| GET | `/api/admin/sesion` | — | `200 {"autenticado":true\|false}` | — |
+| POST | `/api/admin/login` | `{pin}` (texto o hash `pbkdf2$120000$...`) | `200 {"autenticado":true}` + cookie `g6_admin` HttpOnly (8 h) | `401`, `429`, `503` |
+| POST | `/api/admin/logout` | cookie `g6_admin` | `200 {"autenticado":false}` + cookie expirada | — |
+| GET | `/api/admin/datos` | cookie `g6_admin` | `200 {resumen, pedidos, clientes, productos}` | `401` |
+
+Los detalles de cada familia (cuerpos, cabeceras y ejemplos) están en las
+secciones «Registro de clientes de la tienda» y «CRM (`/admin/`)».
 
 **Resiliencia de PagaYa.** `pagaya.url` se normaliza quitando todas las barras
 finales; la clave se lee de `pagaya.api_key` (alias `pagaya.apiKey`). Toda
@@ -55,8 +93,8 @@ sin filtrar el error de red ni la API Key. `/api/salud` sigue en `200` con
 `pagaYa=SIN CONEXIÓN` e informa la `pagayaUrl` configurada y si hay clave
 (`apiKeyConfigurada`), sin revelarla nunca. En la demo se puede cambiar la URL
 sin reconstruir nada:
-`./scripts/arrancar-todo.sh --pagaya-url https://SERVIDOR:8443/`; si el docente
-entrega otra clave, añadir `--pagaya-key <KEY>` a ese mismo comando. El script
+`./scripts/arrancar-todo.sh --pagaya-url "<URL>"`; si el docente entrega otra
+clave, añadir `--pagaya-key "<KEY>"` a ese mismo comando. El script
 comprueba primero `/api/salud` de PagaYa y, tras reiniciar Java, verifica que
 `/api/salud` del backend apunta a la URL pedida y que `pagaYa=OK`.
 
@@ -239,28 +277,35 @@ No hay rutas para modificar pedidos ni productos; el alta de clientes usa
 
 ## B. Llamadas que nuestro servidor hace a PagaYa
 
-Contrato completo: `CONTRATO-PAGAYA.md`. Cabeceras en **toda** llamada: `X-Api-Key: <secreto del comercio G6>`
-y, al crear cobros, `Idempotency-Key: g6-{referencia}`.
+Contrato completo del kit: `CONTRATO-PAGAYA.md`. Estas son las llamadas que
+**realmente hace** `PagaYaCliente`. Cabeceras en toda petición:
+`X-Api-Key: <secreto del comercio G6>` y, al crear cobros,
+`Idempotency-Key: g6-{referencia}`. Ninguna la hace el navegador.
 
-| Momento | Llamada a PagaYa | Si responde bien | Si falla |
-| --- | --- | --- | --- |
-| Arrancar / verificar | `GET /api/salud` | `estado=OK` → `/api/salud` propio reporta `pagaYa=OK` | `503` en operaciones que requieren pago; el servidor sigue en pie |
-| Identificar comercio | `GET /api/comercio` | Se verifica nombre/saldo del comercio en la consola del servidor | Se registra el error; no se expone la API Key |
-| Crear pedido | `POST /api/cobros` `{telefonoCliente, monto, descripcion, referencia}` + `Idempotency-Key` | `201` → se guardan `cobro_id`, `venceEn` y se muestra el cobro en la billetera; stock queda reservado | `401` clave inválida, `404` teléfono sin cuenta, `422` saldo/formatos, `503` sin respuesta. En todos los casos se **anula** el pedido y se **libera** el stock; se traduce a mensaje de la tienda |
-| Consultar pedido (polling cada 3 s) | `GET /api/cobros/{id}` | `PAGADO` → pedido `PAGADO` y stock descontado; `RECHAZADO`/`VENCIDO` → reserva liberada; `ANULADO`/`REEMBOLSADO` se reflejan igual | Sin respuesta → `503` propio con mensaje limpio (el frontend reintenta); `404` → `404` propio |
-| Cancelar pedido pendiente | `POST /api/cobros/{id}/anular` | Pedido `ANULADO`, reserva liberada | `409` si ya cambió de estado (se sincroniza primero); `503` si PagaYa no responde |
-| Cancelar pedido pagado | `POST /api/cobros/{id}/reembolso` | Pedido `REEMBOLSADO`, stock devuelto, dinero devuelto al cliente | `409` si no se puede reembolsar; `503` si no responde |
+### Tabla B · Llamadas salientes y reacción del servidor
+
+| Momento | Llamada a PagaYa | Payload / cabeceras | Éxito | Reacción de G6 si responde bien | Si falla |
+| --- | --- | --- | --- | --- | --- |
+| Arranque / verificación | `GET /api/salud` | Solo `X-Api-Key` | `200 {"estado":"OK"}` | `/api/salud` propio reporta `pagaYa: "OK"` y `pagayaUrl` | Sin respuesta (5 s/10 s) → `pagaYa: "SIN CONEXIÓN"`; operaciones de pago devuelven `503` limpio, el backend sigue vivo |
+| Identificar comercio | `GET /api/comercio` | Solo `X-Api-Key` | `200 {id, nombre, saldo}` | Se verifica nombre/saldo en la consola del servidor | Error registrado sin exponer la clave; no bloquea el arranque |
+| Crear pedido | `POST /api/cobros` | `X-Api-Key`, `Idempotency-Key: g6-{referencia}`, `{telefonoCliente, monto, descripcion, referencia}` | `201` (o `200` con el mismo cobro si se repite la clave) `{id, estado:"PENDIENTE", venceEn,...}` + `Location` | Guarda `cobro_id` y `venceEn` en `pedido`, deja `reservado += cantidad` y muestra el cobro en la Billetera | `400`/`401`/`404`/`409`/`422`/`503`: `PedidoService` marca el pedido `ANULADO` y **devuelve el stock**; la tienda responde `422` (regla de negocio) o `503` (sin conexión) con `{timestamp,status,error,mensaje,ruta,detalles}`, sin filtrar error de red ni API Key |
+| Consultar pedido (polling cada 3 s) | `GET /api/cobros/{id}` | Solo `X-Api-Key` | `200 {id, estado, monto,...}` | `PAGADO` → pedido `PAGADO`, `stock -= cantidad; reservado -= cantidad`. `RECHAZADO`/`VENCIDO` → pedido cerrado y reserva liberada. `ANULADO`/`REEMBOLSADO` se reflejan igual (`REEMBOLSADO` además devuelve unidades al `stock`) | `404` → `404` propio. Sin respuesta → `503` propio limpio; el frontend reintenta y nunca muestra un estado viejo como vigente |
+| Cancelar pedido pendiente | `POST /api/cobros/{id}/anular` | `X-Api-Key`, sin cuerpo | `200 {id, estado:"ANULADO"}` | Pedido `ANULADO` y `reservado -= cantidad` | `409` si el cobro ya cambió de estado (se sincroniza antes y se informa el estado real); `503` si no responde, sin liberar stock dos veces |
+| Cancelar pedido pagado (solo admin) | `POST /api/cobros/{id}/reembolso` | `X-Api-Key`, sin cuerpo | `200 {id, estado:"REEMBOLSADO"}` | Pedido `REEMBOLSADO`, dinero devuelto al cliente y `stock += cantidad` | `409` si no se puede reembolsar; `503` si no responde. La transacción con `SELECT ... FOR UPDATE` impide doble reembolso |
 
 ### Estados del cobro/pedido
 
 `PENDIENTE` → `PAGADO` · `RECHAZADO` · `VENCIDO` · `ANULADO` · `REEMBOLSADO`.
 El estado de nuestro pedido **espeja** el del cobro de PagaYa; nunca guardamos saldos
-ni datos de cuentas ajenas.
+ni datos de cuentas ajenas. Los seis estados y su efecto sobre `stock`/`reservado`
+están detallados en «Reglas propias de G6 (inventario)».
 
 ### Idempotencia
 
 `Idempotency-Key = "g6-" + referencia`. Si el navegador reintenta el checkout o se cae la
 conexión después de crear el cobro, PagaYa devuelve el **mismo** cobro (`200`, mismo `id`)
 en vez de cobrar dos veces. Además, la API propia acepta la cabecera opcional
-`Idempotency-Key` en `POST /api/pedidos` para no crear dos pedidos locales con un
-doble clic (detalles en la sección A).
+`Idempotency-Key` en `POST /api/pedidos` (caché en memoria, clave = teléfono + valor,
+TTL de 10 minutos): un doble clic devuelve el mismo pedido local y su `Location`, sin
+reservar stock ni crear otro cobro. Si el primer intento falla, la clave se libera.
+

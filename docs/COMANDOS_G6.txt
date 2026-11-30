@@ -113,7 +113,7 @@ docker logs -f pagaya-db
 3.1) SWITCH EXPRÉS DE PAGAYA EN LA DEMO (≈2 s)
 --------------------------------------------------------------------------------
 
-./scripts/arrancar-todo.sh --pagaya-url https://SERVIDOR_DEL_DOCENTE:8443/ --pagaya-key KEY
+./scripts/arrancar-todo.sh --pagaya-url "<URL>" --pagaya-key "<KEY>"
 ./scripts/arrancar-todo.sh --pagaya-url http://localhost:8090   # volver al kit local
 
 Acepta la URL con o sin barra final; la normaliza. Reescribe pagaya.url y, si se
@@ -187,10 +187,12 @@ comercio, cliente, líneas, subtotal, ITBMS 7% (Panamá), total pagado con PagaY
 y el botón «Imprimir / Guardar PDF» (window.print()). El importe cobrado ya
 incluye el impuesto: el subtotal se deriva dividiendo entre 1.07.
 
-Es SOLO lectura: no hay botones para cancelar pedidos ni editar clientes o
-productos. Las rutas administrativas responden 401 sin la cookie:
-  GET /api/clientes, GET /api/clientes/{tel}, GET /api/pedidos, GET /api/admin/datos
-Siguen públicas: POST /api/clientes, POST /api/clientes/login, POST /api/pedidos,
+Es SOLO lectura en la interfaz: no hay botones para cancelar pedidos ni editar
+clientes o productos. Las rutas administrativas responden 401 sin la cookie:
+  GET /api/clientes, GET /api/clientes/{tel}, GET /api/pedidos,
+  GET /api/admin/datos, POST /api/clientes (alta administrativa)
+Siguen públicas: POST /api/clientes/registro, POST /api/clientes/login,
+POST /api/clientes/otp/enviar, POST /api/clientes/otp/verificar, POST /api/pedidos,
 GET /api/pedidos/{id} (polling), GET /api/productos, GET /api/salud.
 
 --------------------------------------------------------------------------------

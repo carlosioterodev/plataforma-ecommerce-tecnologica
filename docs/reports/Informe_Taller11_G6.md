@@ -5,13 +5,14 @@
 | Campo | Detalle |
 | --- | --- |
 | Asignatura | Programación V (PROG 309, código 28186) |
-| Eje temático | 3 · Patrón cliente-servidor |
-| Semana | 11 · Diseño de la arquitectura cliente-servidor · MVP en semana 12 |
+| Eje temático | 3 · Patrón cliente-servidor · 4 · Arquitectura en capas / MVC |
+| Semana | 11 · Diseño cliente-servidor · 12 · MVP final y release |
 | Grupo | 6 — Negocio asignado: **Tienda de tecnología** |
 | Regla propia | Inventario con stock reservado mientras espera el pago, devuelto si no se completa, y alerta de stock bajo |
-| Integrantes | Carlos Otero — Backend/API (responsable de este informe) · Enrique Lopez — Frontend · Aaron Perez — Frontend |
-| Repositorio | `ProgV_S11_Kit_PagaYa Enrique/ProgV_S11_Kit_PagaYa` (inicializado en Git) |
-| Fecha | 25 de noviembre de 2026 |
+| Integrantes | Carlos Otero — Backend/API, BD e integración · Enrique Lopez — Frontend · Aaron Perez — Frontend |
+| Repositorio | `ProgV_S11_Kit_PagaYa Enrique/ProgV_S11_Kit_PagaYa` (Git, `main`) |
+| Estado | **Release final** · 21 endpoints propios · 15 historias · verificaciones en verde |
+| Fecha | 29 de noviembre de 2026 |
 
 ---
 
@@ -20,7 +21,8 @@
 Diseñar y validar la arquitectura cliente-servidor de un negocio propio que cobra con
 PagaYa: explorar la API del docente, dibujar el diagrama, escribir los dos contratos,
 definir el modelo de datos y el backlog del MVP, e implementar el pago de extremo a
-extremo con la regla propia del Grupo 6 (inventario con reserva de stock).
+extremo con la regla propia del Grupo 6 (inventario con reserva de stock), además de
+cuenta de cliente con OTP, portal «Mi Cuenta», CRM y facturación con ITBMS.
 
 ## 2. Marco teórico breve
 
@@ -30,24 +32,28 @@ conoce la URL privada ni la API Key del comercio. PagaYa expone REST sobre HTTP,
 códigos 200/201/400/401/404/409/422/423/503 y un formato único de error.
 
 **Idempotencia.** La cabecera `Idempotency-Key` permite que un reintento de la misma
-operación devuelva el resultado original en vez de crear un segundo cobro.
+operación devuelva el resultado original en vez de crear un segundo cobro. G6 la usa
+dos veces: `g6-{referencia}` hacia PagaYa y una clave opcional del navegador (TTL
+10 min) hacia nuestra propia API para evitar doble pedido local.
 
 **Estados del cobro.** `PENDIENTE → PAGADO | RECHAZADO | VENCIDO | ANULADO | REEMBOLSADO`.
 Nuestro pedido guarda `cobro_id` y espeja ese estado; no copia saldos ni datos de cuentas.
 
-**Capas del servidor.** `controller → service → integración (PagaYaCliente) → repository`,
-con `PreparedStatement` para el acceso a datos y transacciones para el inventario.
+**Capas del servidor.** `controller → service → integracion (PagaYaCliente) → repository`,
+con `PreparedStatement` para el acceso a datos y transacciones con `SELECT ... FOR
+UPDATE` para el inventario. La vista es un export estático de Next.js servido por
+Java, sin Node en producción.
 
 **Desviación documentada.** La guía pide MariaDB/MySQL; el kit entregado trae scripts y
 driver PostgreSQL, por lo que el MVP usa **PostgreSQL (Docker, puerto 5433)** con el
-mismo patrón JDBC/`PreparedStatement`. Queda pendiente confirmar con el docente si
-acepta el equivalente o si exige migrar a MariaDB antes de la defensa.
+mismo patrón JDBC/`PreparedStatement`. La migración a MariaDB sería equivalente a nivel
+de sentencias SQL.
 
 ---
 
 ## 3. Parte 1 · Exploración de PagaYa
 
-Practica local con PagaYa en `http://localhost:8090`, API Key del comercio G6 leída
+Práctica local con PagaYa en `http://localhost:8090`, API Key del comercio G6 leída
 desde `tienda-g6.properties`, `Idempotency-Key: g6-prueba-1`, billetera `60000002`
 (PIN `1234`) y `60000005` (saldo B/. 15.00).
 
@@ -70,7 +76,9 @@ Se crearía un **segundo cobro** con otro `id` y el cliente podría pagar dos ve
 real: el cliente pulsa «Pagar», la respuesta HTTP se pierde por una caída de red y el
 frontend reintenta; sin la clave, PagaYa registra dos cobros de B/. 3.50 y la billetera
 muestra dos cargos. Con `Idempotency-Key: g6-{referencia}`, el reintento devuelve el mismo
-recurso (`200`, mismo `id`), por lo que la tienda no duplica el cargo ni el pedido.
+recurso (`200`, mismo `id`), por lo que la tienda no duplica el cargo ni el pedido. El
+navegador además envía una clave propia a `POST /api/pedidos` para no duplicar el pedido
+local en un doble clic.
 
 **2. En el paso 5, ¿cómo se entera el comercio de que el cliente ya pagó? ¿Qué alternativa
 existe a preguntar cada pocos segundos?**
@@ -101,111 +109,83 @@ puede completar con los datos actuales.
 El diagrama cumple los cinco requisitos:
 
 1. La página web habla **solo** con nuestro servidor; no hay flecha directa hacia PagaYa.
-2. Capas con nombres reales: `PedidoController`, `PedidoService`, `PagaYaCliente`,
-   `PedidoRepository`, `InventarioRepository`, `Peticion`, `Respuesta`, `Validador`, `Json`.
-3. Base propia `tienda_g6` (`pedido`, `producto`, `linea_pedido`); la API Key está en
-   `apps/backend/tienda-g6.properties`, **nunca** en el código ni en el navegador.
+2. Capas con nombres reales: `PedidoController`, `ClienteController`,
+   `AdminController`, `PedidoService`, `ClienteService`, `OtpService`, `PagaYaCliente`,
+   `PedidoRepository`, `InventarioRepository`, `ClienteRepository`, `OtpRepository`,
+   `Peticion`, `Respuesta`, `Validador`, `Json`.
+3. Base propia `tienda_g6` (`pedido`, `producto`, `linea_pedido`, `cliente`,
+   `otp_codigo`); la API Key está en `apps/backend/tienda-g6.properties` (ignorado por
+   Git), **nunca** en el código ni en el navegador.
 4. Protocolos y puertos: navegador → servidor G6 HTTP/JSON `:8081` (`:8085` en pruebas
    locales) → PagaYa HTTP/JSON `:8080` (`:8090` local) con cabecera `X-Api-Key`.
 5. La app **Billetera** (`:8080/billetera`) es el canal por el que el cliente aprueba o
    rechaza el cobro; la tienda solo consulta el estado resultante.
 
+La versión textual, con secuencia completa de un pago y responsabilidades por capa, está
+en [`DIAGRAMA_ARQUITECTURA_G6.md`](../architecture/DIAGRAMA_ARQUITECTURA_G6.md).
+
 ---
 
 ## 5. Parte 3 · Contratos
 
-El detalle completo, con formatos de error e idempotencia, está en
-[`CONTRATO-G6.md`](../contracts/CONTRATO-G6.md). Resumen:
+El detalle completo, con 21 endpoints, formatos de error e idempotencia, está en
+[`CONTRATO-G6.md`](../contracts/CONTRATO-G6.md); el kit original en
+[`CONTRATO-PAGAYA.md`](../contracts/CONTRATO-PAGAYA.md).
 
-### A. API propia del negocio
+### A. API propia del negocio (resumen)
 
-| Método | Ruta | Datos que recibe | Respuesta de éxito | Errores propios |
-| --- | --- | --- | --- | --- |
-| POST | `/api/clientes` | `nombre, telefono, pin` | 201, cliente registrado con PIN hasheado (PBKDF2 + sal) | 400 formato · 409 teléfono repetido · 503 |
-| POST | `/api/clientes/login` | `telefono, pin` | 200, cliente sin credenciales | 400 · 401 |
-| GET | `/api/productos` | — | 200, catálogo con `stock` disponible, `reservado` y `stockBajo` | 503 |
-| POST | `/api/pedidos` | `telefono, nombre, descripcion, referencia, monto, items[{id,cantidad}]` | 201, pedido `PENDIENTE` con `cobroPagaYa` | 400 datos · 422 stock/formatos/tope · 503 PagaYa |
-| GET | `/api/pedidos/{id}` | — | 200, pedido; si espera pago consulta PagaYa | 404 · 503 |
-| POST | `/api/pedidos/{id}/cancelar` | — | 200, `ANULADO` o `REEMBOLSADO`, stock devuelto | 404 · 409 · 503 |
+| Familia | Rutas | Resumen |
+| --- | --- | --- |
+| Salud y catálogo | `GET /api/salud`, `GET /api/productos` | Estado (sin API Key) y 18 productos con `stock`, `reservado` y `stockBajo`. |
+| Pedidos | `POST /api/pedidos`, `GET /api/pedidos/{id}`, `GET /api/pedidos`, `POST /api/pedidos/{id}/cancelar`, `GET /api/pedidos/{id}/factura` | Alta con `Idempotency-Key`, polling, listado CRM, anulación/reembolso y factura `FAC-2026-000{id}` con ITBMS 7 %. |
+| Cuenta G6 | `POST /api/clientes/registro`, `POST /api/clientes/login`, `POST /api/clientes/otp/enviar`, `POST /api/clientes/otp/verificar`, `GET /api/clientes/sesion`, `POST /api/clientes/logout`, `GET /api/clientes/mis-pedidos` | Registro público con PIN PBKDF2(120000), login en dos pasos por OTP de correo y portal del cliente. |
+| CRM | `GET/POST /api/admin/sesion|login|logout|datos`, `GET /api/clientes`, `POST /api/clientes`, `GET /api/clientes/{telefono}` | Cookie `g6_admin` HttpOnly; solo lectura más alta de clientes. |
+
+Errores propios cubiertos: `400`, `401`, `403`, `404`, `405`, `409`, `413`, `422`,
+`429` (con `Retry-After`) y `503`, siempre con
+`{timestamp, status, error, mensaje, ruta, detalles}`.
 
 ### B. Llamadas a PagaYa
 
 | Momento | Llamada a PagaYa | Si responde bien | Si falla |
 | --- | --- | --- | --- |
 | Crear pedido | `POST /api/cobros` + `Idempotency-Key: g6-{referencia}` | Guarda `cobro_id` y `venceEn`; reserva el stock | Anula el pedido, devuelve el stock y responde 422/503 traducidos |
-| Consultar pedido | `GET /api/cobros/{id}` | `PAGADO` descuenta stock; `RECHAZADO`/`VENCIDO` libera la reserva | Muestra el pedido como está y vuelve a preguntar |
+| Consultar pedido | `GET /api/cobros/{id}` | `PAGADO` descuenta stock; `RECHAZADO`/`VENCIDO` libera la reserva; `REEMBOLSADO` devuelve unidades | 404 propio o 503 limpio; el frontend reintenta |
 | Cancelar | `POST /api/cobros/{id}/anular` o `/reembolso` | Pedido anulado/reembolsado; stock devuelto | 409 si ya cambió; 503 si no responde |
+| Verificar conexión | `GET /api/salud` | `/api/salud` propio con `pagaYa=OK` | `pagaYa=SIN CONEXIÓN`; pagos 503 sin caer el backend |
 
 ---
 
 ## 6. Parte 4 · Modelo de datos y backlog del MVP
 
-### Modelo de datos (4 tablas propias)
+### Modelo de datos (5 tablas propias)
 
-```sql
-CREATE TABLE pedido (
-    id           BIGSERIAL PRIMARY KEY,
-    telefono     CHAR(8)       NOT NULL,
-    nombre       VARCHAR(80)   NOT NULL,
-    descripcion  VARCHAR(120)  NOT NULL,
-    referencia   VARCHAR(40)   NOT NULL UNIQUE,
-    monto        NUMERIC(10,2) NOT NULL,
-    detalle      VARCHAR(500),
-    estado       VARCHAR(16)   NOT NULL,   -- PENDIENTE|PAGADO|RECHAZADO|ANULADO|VENCIDO|REEMBOLSADO
-    cobro_id     BIGINT        NULL,       -- id del cobro en PagaYa
-    vence_en     VARCHAR(40),
-    creado_en    TIMESTAMP     NOT NULL DEFAULT now()
-);
+| Tabla | Clave | Columnas clave / propósito |
+| --- | --- | --- |
+| `producto` | `id` | `nombre`, `marca`, `precio`, `stock`, `reservado`, `umbral_alerta`, `rating`, `categoria`, `tipo`; `CHECK (reservado <= stock)`. |
+| `cliente` | `telefono` | `nombre`, `pin_hash`, `salt` (PBKDF2 120000 + 16 B), `email` opcional `UNIQUE`, `creado_en`. |
+| `otp_codigo` | `id` | `telefono` FK, `canal`, `codigo_hash`, `salt`, `intentos`, `expira_en`, `usado`, `creado_en`. |
+| `pedido` | `id` | `telefono`, `nombre`, `descripcion`, `referencia`, `monto`, `detalle`, `cobro_id`, `estado`, `creado_en`, `vence_en`. |
+| `linea_pedido` | (`pedido_id`, `producto_id`) | `cantidad`, `precio_unitario`; FK a `pedido` (`ON DELETE CASCADE`) y a `producto`. |
 
-CREATE TABLE producto (
-    id            BIGSERIAL PRIMARY KEY,
-    nombre        VARCHAR(80)   NOT NULL,
-    marca         VARCHAR(40)   NOT NULL,
-    precio        NUMERIC(10,2) NOT NULL CHECK (precio > 0),
-    stock         INT           NOT NULL DEFAULT 0 CHECK (stock >= 0),
-    reservado     INT           NOT NULL DEFAULT 0 CHECK (reservado >= 0),
-    umbral_alerta INT           NOT NULL DEFAULT 3,
-    rating        NUMERIC(2,1)  NOT NULL DEFAULT 4.5,
-    categoria     VARCHAR(30)   NOT NULL,
-    tipo          VARCHAR(20)   NOT NULL,
-    CHECK (reservado <= stock)
-);
+El disponible es `stock - reservado`; el estado del pedido espeja el cobro. El esquema
+completo, con tipos y restricciones, está en
+[`MODELO_DATOS_G6.md`](../architecture/MODELO_DATOS_G6.md) y en
+`apps/backend/sql/01-esquema.sql`. Scripts ejecutables: `00-crear-base.sql`,
+`01-esquema.sql` y `02-inventario.sql` (18 productos).
 
-CREATE TABLE linea_pedido (
-    pedido_id       BIGINT        NOT NULL REFERENCES pedido(id) ON DELETE CASCADE,
-    producto_id     BIGINT        NOT NULL REFERENCES producto(id),
-    cantidad        INT           NOT NULL CHECK (cantidad > 0),
-    precio_unitario NUMERIC(10,2) NOT NULL CHECK (precio_unitario > 0),
-    PRIMARY KEY (pedido_id, producto_id)
-);
+### Backlog del MVP (15 historias, criterios Dado / Cuando / Entonces)
 
-CREATE TABLE cliente (
-    telefono   VARCHAR(8) PRIMARY KEY,   -- mismo número que la billetera PagaYa
-    nombre     VARCHAR(80) NOT NULL,
-    pin_hash   VARCHAR(64) NOT NULL,     -- PBKDF2, 32 bytes en hexadecimal
-    salt       VARCHAR(32) NOT NULL,     -- sal aleatoria de 16 bytes
-    creado_en  TIMESTAMP NOT NULL DEFAULT now()
-);
-```
+| Grupo | Historias | Eje / evidencia |
+| --- | --- | --- |
+| Cuenta y OTP (0–0c, 1) | Cabecera con «Iniciar sesión», PIN + OTP por correo/log, verificación con cookie, registro público con `{cliente, desafio}` | Cliente-servidor; `ClienteController`, `ClienteService`, `OtpService`, `OtpRepository`. |
+| Catálogo y checkout (2–5) | Catálogo real con alerta de stock, pago PagaYa, reserva transaccional, doble idempotencia | Capas y concurrencia; `InventarioRepository`, `PedidoService`, `PagaYaCliente`. |
+| Post-pago (6–9) | Confirmación por polling, cancelación/anulación/reembolso, portal `Mi Cuenta`, factura digital con ITBMS | Integración y repositorio; `PedidoController`, `Factura`. |
+| Operación (10, 11) | CRM de solo lectura con alta de clientes y switch exprés a la PagaYa del docente | Ejes 3 y 4; `AdminController`, script `arrancar-todo.sh`. |
 
-En MariaDB/MySQL sería `BIGINT AUTO_INCREMENT`, `DECIMAL(10,2)` y `DATETIME`; la lógica
-y los `PreparedStatement` son idénticos. Scripts ejecutables:
-`apps/backend/sql/01-esquema.sql` y `apps/backend/sql/02-inventario.sql` (18 productos).
-
-### Backlog del MVP (6 historias)
-
-| # | Historia de usuario | Criterio de aceptación | Endpoints |
-| --- | --- | --- | --- |
-| 0 | Como cliente quiero iniciar sesión desde la cabecera para comprar. | Dado el botón «Iniciar sesión» siempre visible en la cabecera y cuentas creadas por el administrador, cuando entro con teléfono y PIN, entonces el servidor valida el hash PBKDF2 con sal y el checkout se autocompleta; sin cuenta activa no se puede pagar. | `POST /api/clientes/login` |
-| 1 | Como cliente quiero ver el catálogo con precio, disponibilidad y alerta de stock bajo para decidir qué comprar. | Dado el catálogo cargado, cuando abro la tienda, entonces veo 18 productos con su stock real y `⚠️ stock bajo` si quedan ≤ 3. | `GET /api/productos` |
-| 2 | Como cliente quiero pagar mi carrito con PagaYa para no usar efectivo. | Dado un carrito disponible y una cuenta activa en la tienda, cuando pulso «Pagar con PagaYa», entonces el servidor calcula el total y la billetera muestra el cobro; sin cuenta veo un aviso y se abre el modal, y si el teléfono no existe en PagaYa el servidor responde 422. | `POST /api/pedidos` → `POST /api/cobros` |
-| 3 | Como cliente quiero que aparten mi producto mientras pago para que otro no se lo lleve. | Dado un pedido `PENDIENTE`, cuando se crea el cobro, entonces `reservado` aumenta y un pedido que exceda lo disponible recibe 422. | `POST /api/pedidos` |
-| 4 | Como cliente quiero recibir la confirmación del pago para saber que mi pedido está listo. | Dado un cobro aprobado, cuando la página consulta, entonces el estado es `PAGADO` y se descuenta el stock; si rechaza o vence, la reserva se libera. | `GET /api/pedidos/{id}` → `GET /api/cobros/{id}` |
-| 5 | Como cliente quiero cancelar y recuperar mi dinero para no pagar algo que no quiero. | Dado un pedido pagado, cuando cancelo, entonces PagaYa reembolsa y el stock vuelve; si estaba pendiente solo se anula. | `POST /api/pedidos/{id}/cancelar` → `/anular` o `/reembolso` |
-
-Detalle completo en [`BACKLOG_G6.md`](../BACKLOG_G6.md).
-**Siguientes pasos (fuera del MVP):** roles sobre el registro ya implementado,
-notificaciones en vez de polling, reportes de ventas, reposición automática de stock.
+Detalle completo en [`BACKLOG_G6.md`](../BACKLOG_G6.md), con trazabilidad Eje 3/Eje 4.
+**Siguientes pasos (fuera del MVP):** roles adicionales, notificaciones en vez de
+polling, reportes de ventas y reposición automática de stock.
 
 ---
 
@@ -215,10 +195,10 @@ notificaciones en vez de polling, reportes de ventas, reposición automática de
 2. Se ejecutaron los 8 pasos de la Parte 1 con la API Key del comercio G6 y se anotaron
    códigos y mensajes (sección 3).
 3. Se dibujó el diagrama de arquitectura (sección 4) y se escribieron los contratos (sección 5).
-4. Se crearon las 3 tablas y se sembraron 18 productos.
-5. Se implementó el backend en capas y se conectó el frontend al catálogo real.
-6. Se validaron reserva → pago → reembolso y la alerta de stock bajo con pruebas
-   automatizadas; luego se limpiaron los datos de prueba.
+4. Se crearon/seedearon las 5 tablas y se cargaron 18 productos.
+5. Se implementó el backend en capas y se conectó el frontend Next.js al catálogo real.
+6. Se validaron registro/OTP, reserva → pago → reembolso, portal, factura y CRM con
+   Playwright; luego se limpiaron los datos de prueba.
 
 **Cobro pendiente en la billetera del cliente**
 
@@ -239,22 +219,27 @@ notificaciones en vez de polling, reportes de ventas, reposición automática de
 - **Parte 1:** 8/8 pasos ejecutados con los códigos esperados; el paso 3 devolvió el mismo
   cobro (idempotencia) y los pasos 6 y 7 devolvieron 409 y 422 con los mensajes correctos.
 - **Diagrama:** incluye capas, base propia, API Key en el servidor, puertos y la billetera.
-- **Contratos:** API propia (6 rutas) y tabla de llamadas a PagaYa con manejo de errores.
-- **Modelo y backlog:** 3 tablas con `cobro_id`, 5 historias verificables, incluida la
-  regla propia de inventario.
-- **Implementación:** compila con `javac --release 8`; pruebas de inventario
-  (`test_inventario.py`) y E2E en navegador real (`test_g6_e2e.py`) pasaron
-  («E2E COMPLETO OK»). Cuadre financiero de PagaYa: `dineroCuadra: true`.
+- **Contratos:** 21 endpoints propios y tabla de llamadas a PagaYa con reacción ante cada
+  error; errores 400/401/403/404/409/413/422/429/503 documentados.
+- **Modelo y backlog:** 5 tablas con `cobro_id` y `otp_codigo`; 15 historias verificables
+  en formato Dado / Cuando / Entonces, incluida la regla propia de inventario.
+- **Implementación:** compila con `javac --release 8` (`./apps/backend/compilar.sh`);
+  `python scripts/verificacion/verificar_g6_next_extra.py` y
+  `python scripts/verificacion/verificar_admin.py` terminan con `errores: []`.
+  Cuadre financiero de PagaYa: `dineroCuadra: true`.
+- **Switch en vivo:** probado contra `http://127.0.0.1:8090/` con `--pagaya-key` y
+  restaurado a `http://localhost:8090`; `/api/salud` confirma `pagaYa=OK`.
 - **Estado final de pruebas:** `pedido` vacío, 18 productos con `reservado=0`, Ana
-  (`60000001`) con B/. 600.00 listos para la demo.
+  (`60000001`, PIN `1234`) con B/. 600.00 listos para la demo.
 
 ## 9. Conclusiones
 
-- La separación en capas permitió cambiar el inventario sin tocar el contrato de la página
-  ni la integración de pagos; la API Key nunca salió del servidor.
+- La separación en capas permitió añadir registro público, OTP, portal y facturación sin
+  tocar el contrato de la página ni el cliente de PagaYa; la API Key nunca salió del
+  servidor.
 - La reserva transaccional evita vender de más mientras el cliente paga, y devolver el
   stock en rechazo/vencimiento/anulación/reembolso mantiene el inventario cuadrado.
 - La idempotencia es imprescindible: sin ella un reintento de red genera cobros duplicados.
-- Queda pendiente: (a) confirmar con el docente PostgreSQL vs. MariaDB, (b) rellenar los
-  nombres de los integrantes, (c) configurar URL/API Key de la PagaYa del docente el día
-  de la defensa y (d) validar el diseño en la sesión de 5 minutos.
+- El switch exprés permite apuntar a la PagaYa del docente en ≈2 s sin perder datos.
+- Pendiente solo para el día de la defensa: confirmar PostgreSQL vs. MariaDB y pegar la
+  URL/API Key que entregue el docente (sin mostrarla en pantalla ni versionarla).

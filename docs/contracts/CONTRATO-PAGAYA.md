@@ -165,3 +165,24 @@ curl -X POST http://localhost:8080/api/billetera/cobros/1/aprobar \
 
 curl -H "X-Api-Key: pya_<REDACTED>" http://localhost:8080/api/cobros/1
 ```
+
+---
+
+## 8. Cómo lo consume G6 TechStore (Grupo 6)
+
+Este contrato lo ejecuta **solo el servidor Java del Grupo 6**, nunca su página.
+`PagaYaCliente` es la única clase que envía `X-Api-Key`; la clave se lee de
+`apps/backend/tienda-g6.properties` (ignorado por Git) y jamás viaja al navegador
+ni se imprime en logs. El mapeo completo, con payloads y reacciones ante cada
+error, está en [`CONTRATO-G6.md`](CONTRATO-G6.md), sección B.
+
+| Uso en G6 | Llamada | Efecto en la tienda |
+| --- | --- | --- |
+| Verificar conexión | `GET /api/salud` | `/api/salud` propio informa `pagaYa=OK` o `SIN CONEXIÓN`. |
+| Crear cobro del pedido | `POST /api/cobros` con `Idempotency-Key: g6-{referencia}` | Reserva stock; si falla, pedido `ANULADO` y stock devuelto; errores `422`/`503` limpios. |
+| Seguir el pago (polling 3 s) | `GET /api/cobros/{id}` | `PAGADO` descuenta stock; `RECHAZADO`/`VENCIDO` libera la reserva. |
+| Cancelar pendiente | `POST /api/cobros/{id}/anular` | Pedido `ANULADO`, reserva liberada. |
+| Reembolsar pagado (admin) | `POST /api/cobros/{id}/reembolso` | Pedido `REEMBOLSADO`, unidades devueltas al inventario. |
+
+El teléfono de prueba de la billetera es `60000001` con PIN `1234` y saldo
+B/. 600.00 después de `./scripts/arrancar-todo.sh reset`.

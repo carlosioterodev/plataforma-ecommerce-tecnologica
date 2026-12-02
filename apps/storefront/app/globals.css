@@ -56,7 +56,7 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scroll-padding-top: 88px; }
 body { margin: 0; background: var(--background); color: var(--foreground); font-family: Arial, Helvetica, sans-serif; -webkit-font-smoothing: antialiased; }
 button, input { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
@@ -67,13 +67,16 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .announcement { height: 34px; display: flex; justify-content: center; align-items: center; gap: 9px; overflow: hidden; color: #f8f7ff; background: #27263b; font-size: 10px; letter-spacing: .065em; }
 .announcement > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .announcement-note { flex: 0 0 auto; display: flex; align-items: center; gap: 3px; color: #c6c3d4; }
-.site-header { height: 74px; padding: 0 6.2%; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); background: var(--background); position: relative; z-index: 2; }
+.site-header { height: 74px; padding: 0 6.2%; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); background: var(--background); position: sticky; top: 0; z-index: 10; transition: box-shadow .22s ease, border-color .22s ease; }
+.site-header--scrolled { box-shadow: 0 10px 28px rgba(36, 33, 58, .11); border-bottom-color: transparent; }
 .brand { display: inline-flex; align-items: center; gap: 9px; font-size: 23px; font-weight: 750; letter-spacing: -.075em; }
 .brand-mark { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 10px 10px 10px 3px; color: white; background: var(--primary); font-size: 17px; letter-spacing: -.1em; }
 .brand-dot { color: var(--primary); }
 .main-nav, .header-actions { display: flex; align-items: center; gap: 30px; }
-.main-nav a { font-size: 12px; color: #565367; transition: color .2s ease; }
-.main-nav a:hover { color: var(--primary); }
+.main-nav a { position: relative; padding: 4px 0; font-size: 12px; color: #565367; transition: color .2s ease; }
+.main-nav a::after { content: ''; position: absolute; right: 100%; bottom: 0; left: 0; height: 2px; background: var(--primary); transition: right .22s ease; }
+.main-nav a:hover, .main-nav a.active { color: var(--primary); }
+.main-nav a.active::after { right: 0; }
 .header-actions { gap: 24px; }
 .search-box { display: flex; align-items: center; gap: 9px; width: 204px; height: 38px; padding: 0 11px; border: 1px solid var(--border); border-radius: 6px; color: #777588; }
 .search-box input { width: 100%; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; color: var(--foreground); font-size: 11px; }
@@ -378,7 +381,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .otp-destino { margin-top: -2px; color: #3c6a34; font-weight: 600; }
 
 /* ---- Mi Cuenta: perfil + historial de pedidos y facturas ---- */
-.cuenta-panel { width: min(520px, 100%); }
 .cuenta-perfil { display: grid; gap: 9px; padding: 16px; border: 1px solid var(--border); border-radius: 6px; background: #faf9fe; }
 .cuenta-perfil > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
 .factura-etiqueta { display: block; color: #88869a; font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
@@ -402,7 +404,31 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .cuenta-pedido-actions .button-secondary { min-height: 34px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 10px; }
 .cuenta-cancelar { color: var(--destructive); }
 .cuenta-cancelar:hover:not(:disabled) { border-color: var(--destructive); }
-.cuenta-salir { margin-top: 14px; }
+
+/* ---- Portal del cliente en pestaña propia (/cuenta/) ---- */
+.cuenta-shell { min-height: 100vh; background: var(--background); }
+.cuenta-shell-header { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--border); background: var(--background); }
+.cuenta-shell-inner { max-width: 1180px; min-height: 68px; margin: 0 auto; padding: 0 6.2%; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.cuenta-shell-actions { display: flex; align-items: center; gap: 10px; }
+.cuenta-back { display: inline-flex; align-items: center; gap: 6px; color: #666477; font-size: 11px; }
+.cuenta-back:hover { color: var(--primary); }
+.cuenta-logout { display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--foreground); cursor: pointer; font-size: 11px; }
+.cuenta-logout:hover { border-color: var(--primary); color: var(--primary); }
+.cuenta-main { width: min(820px, 100%); margin: 0 auto; padding: 42px 6.2% 72px; }
+.cuenta-title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.cuenta-title-row h1 { margin: 10px 0 6px; font-size: clamp(30px, 4vw, 44px); line-height: 1.04; letter-spacing: -.055em; font-weight: 650; }
+.cuenta-title-row p { margin: 0; color: #777588; font-size: 12px; }
+.cuenta-main .cuenta-perfil { margin-top: 22px; padding: 18px 20px; background: var(--card); }
+.cuenta-main .cuenta-perfil strong { font-size: 12px; }
+.cuenta-historial-titulo h2 { margin: 0; font-size: 18px; letter-spacing: -.03em; }
+.cuenta-historial-cuenta { color: #88869a; font-size: 10px; letter-spacing: .04em; }
+.cuenta-main .cuenta-pedidos { overflow: visible; }
+.cuenta-main .cuenta-estado { min-height: 180px; }
+.cuenta-acceso { min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.cuenta-acceso-icon { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 14px; background: var(--secondary); color: var(--primary); }
+.cuenta-acceso h1 { margin: 8px 0 0; font-size: clamp(28px, 4vw, 38px); letter-spacing: -.05em; }
+.cuenta-acceso p { max-width: 440px; margin: 0 0 8px; color: #777588; font-size: 12px; line-height: 1.7; }
+.cuenta-acceso .button-primary { margin-top: 8px; }
 
 /* ---- Factura digital compartida (tienda + CRM) ---- */
 .factura-dialog { width: min(820px, 100%); max-width: 100%; max-height: 90vh; padding: 0; border: 0; border-radius: 6px; background: var(--background); color: var(--foreground); box-shadow: 0 20px 60px #24213a40; }
@@ -463,6 +489,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .editorial-orbit { width: 210px; height: 210px; }
 }
 @media (max-width: 620px) {
+  html { scroll-padding-top: 74px; }
   .announcement { height: 32px; font-size: 9px; }
   .announcement-note { display: none; }
   .site-header { height: 65px; padding: 0 18px; }
@@ -514,6 +541,10 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .footer-end { grid-column: 1 / -1; justify-self: start; align-items: flex-start; }
   .footer-copy { font-size: 7px; }
   .cart-panel { padding: 22px 18px; }
+  .cuenta-shell-inner { min-height: 60px; padding: 0 18px; }
+  .cuenta-logout span { display: none; }
+  .cuenta-main { padding: 28px 18px 56px; }
+  .cuenta-title-row { align-items: flex-start; }
   .pin-toggle span { display: none; }
   .pin-field input { padding-right: 48px; }
   .factura-card { padding: 18px 14px; }
@@ -527,8 +558,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 /* ============================ CRM /admin/ ============================ */
 .sr-only { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 .spin { animation: girar .9s linear infinite; }
-.admin-link { font-size: 11px; color: var(--primary); font-weight: 700; letter-spacing: .02em; border-bottom: 1px solid transparent; }
-.admin-link:hover { border-bottom-color: var(--primary); }
 
 .admin-shell { min-height: 100vh; background: var(--background); }
 .admin-header { border-bottom: 1px solid var(--border); background: var(--card); }
@@ -651,19 +680,62 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .contact-section { padding: 0 9% 60px; }
 }
 
-/* Solo el documento se imprime: ocultamos la interfaz sin desmontarla. */
+/* Solo el documento se imprime: ocultamos la interfaz sin desmontarla.
+   El <dialog> vive en la capa superior, así que hay que devolverlo al flujo
+   normal y quitar los límites de altura que recortaban la factura. */
 @media print {
-  @page { size: A4; margin: 14mm; }
-  body { background: #fff !important; }
+  @page { size: A4; margin: 12mm; }
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  /* El diálogo se monta en <body>: ocultamos el resto para que no aporte altura. */
+  body > *:not(.factura-dialog) { display: none !important; }
   body * { visibility: hidden !important; }
+
+  .factura-dialog, .factura-dialog *,
   .factura-documento, .factura-documento * { visibility: visible !important; }
+
+  .factura-dialog {
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+  .factura-dialog::backdrop { background: transparent !important; box-shadow: none !important; }
+
+  .factura-card {
+    max-height: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: #fff !important;
+    overflow: visible !important;
+  }
+
   .factura-documento {
-    position: absolute; top: 0; left: 0; width: 100%; max-width: none;
-    margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none;
-    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .factura-no-print { display: none !important; }
-  .factura-dialog, .factura-dialog::backdrop { background: #fff !important; border: 0 !important; box-shadow: none !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

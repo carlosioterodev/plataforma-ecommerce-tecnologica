@@ -165,7 +165,15 @@ public class ClienteController extends ManejadorBase {
 
     private Respuesta sesion(Peticion p) {
         String telefono = sesionesCliente.telefonoDe(sesionesCliente.tokenDe(p));
-        return Respuesta.ok(Json.mapa("autenticado", telefono != null, "telefono", telefono));
+        if (telefono == null) {
+            return Respuesta.ok(Json.mapa("autenticado", false, "telefono", null));
+        }
+        // El portal /cuenta/ es una página independiente: además del teléfono
+        // devolvemos el perfil público para que no dependa de localStorage.
+        Cliente cliente = servicio.obtener(telefono);
+        Map<String, Object> cuerpo = Json.mapa("autenticado", true);
+        cuerpo.putAll(cliente.aMapa());
+        return Respuesta.ok(cuerpo);
     }
 
     private Respuesta logout(Peticion p) {

@@ -24,6 +24,15 @@ export type ClienteSesion = {
   creadoEn?: string
 }
 
+/** Respuesta de GET /api/clientes/sesion; incluye el perfil público si hay cookie. */
+export type EstadoSesionCliente = {
+  autenticado: boolean
+  telefono?: string | null
+  nombre?: string | null
+  email?: string | null
+  creadoEn?: string | null
+}
+
 export type DesafioOtp = {
   telefono: string
   nombre: string
@@ -208,6 +217,15 @@ export async function verificarCodigo(datos: { telefono: string; codigo: string 
     body: JSON.stringify(datos),
   })
   return leerJson<ClienteSesion>(respuesta)
+}
+
+/** Comprueba la cookie opaca y devuelve el perfil público del cliente. */
+export async function obtenerSesionCliente(): Promise<EstadoSesionCliente> {
+  const respuesta = await fetch(urlApi('/api/clientes/sesion'), {
+    cache: 'no-store',
+    credentials: 'same-origin',
+  })
+  return leerJson<EstadoSesionCliente>(respuesta)
 }
 
 /** La cookie HttpOnly se invalida en el servidor; el navegador borra la suya. */

@@ -2,70 +2,43 @@
 
 import Image from 'next/image'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, Eye, EyeOff, FileText, Headphones, RefreshCw, Search, ShieldCheck, ShoppingBag, Snowflake, Truck, UserRound, X } from 'lucide-react'
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, Eye, EyeOff, Headphones, Search, ShieldCheck, ShoppingBag, Snowflake, Truck, UserRound, X } from 'lucide-react'
 import { Nieve } from './nieve'
-import { FacturaModal } from './factura-modal'
 import { cn } from '@/lib/utils'
+import { CLAVE_CLIENTE, guardarCliente, leerCliente } from '@/lib/cliente-local'
 import {
   cancelarPedido,
-  cerrarSesionCliente,
   consultarPedido,
   crearPedido,
   enviarCodigo,
-  misPedidos,
   obtenerProductos,
   registrarCliente,
   verificarCodigo,
   type ClienteSesion,
   type G6Producto,
-  type PedidoHistorial,
 } from '@/lib/g6-api'
 
 type CartLine = { product: G6Producto; quantity: number }
 type FasePago = 'esperando' | 'pagado' | 'fallo' | 'cancelado'
 
-const CLAVE_CLIENTE = 'g6Cliente'
 const CLAVE_CARRITO = 'g6_techstore_carrito'
 const INTERVALO_POLLING_MS = 3000
 
+const NAV_LINKS = [
+  { id: 'productos', label: 'Productos' },
+  { id: 'seleccion', label: 'Selección' },
+  { id: 'nosotros', label: 'Nosotros' },
+  { id: 'reseñas', label: 'Reseñas' },
+  { id: 'contacto', label: 'Contacto' },
+] as const
+
 const formatoDinero = new Intl.NumberFormat('es-PA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const formatPrice = (amount: number | string | undefined) => `B/. ${formatoDinero.format(Number(amount) || 0)}`
-const formatFecha = (valor?: string) => {
-  if (!valor) return '—'
-  const fecha = new Date(valor)
-  return Number.isNaN(fecha.getTime()) ? valor
-    : fecha.toLocaleString('es-PA', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
 
 /** Las fotos del catálogo G6 viven en public/img; el id coincide con pN. */
 const extensionesImagen: Record<number, string> = { 1: 'png', 14: 'png' }
 function imagenProducto(producto: G6Producto) {
   return `/img/p${producto.id}.${extensionesImagen[producto.id] ?? 'jpg'}`
-}
-
-function leerCliente(): ClienteSesion | null {
-  try {
-    const crudo = localStorage.getItem(CLAVE_CLIENTE)
-    if (!crudo) return null
-    const datos = JSON.parse(crudo) as Partial<ClienteSesion>
-    return datos.telefono && datos.nombre
-      ? { telefono: datos.telefono, nombre: datos.nombre, email: datos.email ?? null, creadoEn: datos.creadoEn }
-      : null
-  } catch {
-    return null
-  }
-}
-
-/** Solo perfil público se guarda en el navegador. Nunca el PIN ni la API Key. */
-function guardarCliente(cliente: ClienteSesion | null) {
-  try {
-    if (cliente) localStorage.setItem(CLAVE_CLIENTE, JSON.stringify({
-      telefono: cliente.telefono, nombre: cliente.nombre, email: cliente.email ?? null, creadoEn: cliente.creadoEn,
-    }))
-    else localStorage.removeItem(CLAVE_CLIENTE)
-  } catch {
-    /* almacenamiento bloqueado: la sesión sigue viva en memoria */
-  }
 }
 
 function descripcionPago(cart: CartLine[]) {
@@ -120,13 +93,9 @@ export function Storefront() {
   const [codigoDev, setCodigoDev] = useState('')
   const [aviso, setAviso] = useState('')
 
-  const [cuentaPanelOpen, setCuentaPanelOpen] = useState(false)
-  const cuentaPanelRef = useRef<HTMLDialogElement>(null)
-  const [historial, setHistorial] = useState<PedidoHistorial[]>([])
-  const [historialCargando, setHistorialCargando] = useState(false)
-  const [historialError, setHistorialError] = useState('')
-  const [cancelandoId, setCancelandoId] = useState<number | null>(null)
-  const [facturaId, setFacturaId] = useState<number | null>(null)
+  // Cabecera fija: sombra al hacer scroll y sección activa en la navegación.
+  const [headerScrolled, setHeaderScrolled] = useState(false)
+  const [activeSection, setActiveSection] = useState('')
 
   // Scroll reveal: qué secciones ya entraron al viewport para animarlas.
   const [revealedSections, setRevealedSections] = useState<Set<string>>(new Set())
@@ -168,6 +137,40 @@ export function Storefront() {
     document.querySelectorAll('section[id]').forEach((el) => observer.observe(el))
 
     return () => observer.disconnect()
+  }, [])
+
+  // La cabecera queda fija al hacer scroll y gana una sombra sutil.
+  useEffect(() => {
+    const actualizar = () => setHeaderScrolled(window.scrollY > 8)
+    actualizar()
+    window.addEventListener('scroll', actualizar, { passive: true })
+    return () => window.removeEventListener('scroll', actualizar)
+  }, [])
+
+  // Resalta el enlace de la sección que está en el centro del viewport.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.IntersectionObserver) return
+    const observer = new IntersectionObserver((entradas) => {
+      const visibles = entradas
+        .filter((entrada) => entrada.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+      if (visibles.length) setActiveSection(visibles[0].target.id)
+    }, { rootMargin: '-42% 0px -54% 0px', threshold: 0 })
+
+    for (const { id } of NAV_LINKS) {
+      const seccion = document.getElementById(id)
+      if (seccion) observer.observe(seccion)
+    }
+    return () => observer.disconnect()
+  }, [])
+
+  // Otra pestaña (p. ej. /cuenta/) puede iniciar o cerrar sesión: sincronizamos la cabecera.
+  useEffect(() => {
+    const sincronizar = (evento: StorageEvent) => {
+      if (evento.key === null || evento.key === CLAVE_CLIENTE) setCliente(leerCliente())
+    }
+    window.addEventListener('storage', sincronizar)
+    return () => window.removeEventListener('storage', sincronizar)
   }, [])
 
   const [nota, setNota] = useState('')
@@ -286,10 +289,6 @@ export function Storefront() {
     if (cartOpen && cartDialogRef.current && !cartDialogRef.current.open) cartDialogRef.current.showModal()
   }, [cartOpen])
 
-  useEffect(() => {
-    if (cuentaPanelOpen && cuentaPanelRef.current && !cuentaPanelRef.current.open) cuentaPanelRef.current.showModal()
-  }, [cuentaPanelOpen])
-
   const categories = useMemo(
     () => ['Todo', ...Array.from(new Set(productos.map((producto) => producto.categoria || producto.tipo).filter(Boolean)))],
     [productos],
@@ -378,59 +377,13 @@ export function Storefront() {
     setOtpPendiente(false)
   }
 
-  function cerrarSesion() {
-    void cerrarSesionCliente().catch(() => undefined)
-    setCliente(null)
-    guardarCliente(null)
-    setCuentaAbierta(false)
-    setCuentaPanelOpen(false)
-    setHistorial([])
-    setFacturaId(null)
-    setAviso('Cerraste sesión. Necesitas una cuenta activa para comprar.')
-  }
-
-  async function cargarHistorial() {
-    setHistorialCargando(true)
-    setHistorialError('')
-    try {
-      const datos = await misPedidos()
-      setHistorial(datos.pedidos ?? [])
-    } catch (error) {
-      const mensaje = error instanceof Error ? error.message : 'No pudimos cargar tus pedidos.'
-      if (/sesión|autenticad|401/i.test(mensaje)) {
-        setCuentaPanelOpen(false)
-        guardarCliente(null)
-        setCliente(null)
-        abrirCuenta('Tu sesión venció. Inicia sesión de nuevo para ver tus pedidos.')
-        return
-      }
-      setHistorialError(mensaje)
-    } finally {
-      setHistorialCargando(false)
-    }
-  }
-
+  /** Mi Cuenta es una página independiente: se abre en otra pestaña del navegador. */
   function abrirMiCuenta() {
     if (!cliente) {
       abrirCuenta('Inicia sesión para ver tu cuenta, tus pedidos y tus facturas.')
       return
     }
-    setCuentaPanelOpen(true)
-    void cargarHistorial()
-  }
-
-  async function cancelarDelHistorial(id: number) {
-    setCancelandoId(id)
-    setHistorialError('')
-    try {
-      await cancelarPedido(id) // la cookie opaca identifica al dueño
-      await cargarHistorial()
-      setAviso(`Pedido #${id} cancelado. El stock fue liberado.`)
-    } catch (error) {
-      setHistorialError(error instanceof Error ? error.message : 'No se pudo cancelar el pedido.')
-    } finally {
-      setCancelandoId(null)
-    }
+    window.open('/cuenta/', '_blank', 'noopener,noreferrer')
   }
 
   /** Paso 1: PIN -> código OTP. Paso 2: código -> cookie HttpOnly de cliente. */
@@ -614,13 +567,16 @@ export function Storefront() {
       {aviso && <div className="aviso" role="status"><span>{aviso}</span><button aria-label="Cerrar aviso" onClick={() => setAviso('')}><X size={15} /></button></div>}
 
       <div className="announcement"><span>🎄 Felices Fiestas · Regala tecnología esta Navidad — Envíos a todo Panamá</span><span className="announcement-note">G6 TechStore <ArrowUpRight size={13} aria-hidden="true" /></span></div>
-      <header className="site-header">
+      <header className={cn('site-header', headerScrolled && 'site-header--scrolled')}>
         <a className="brand" href="#inicio" aria-label="G6 TechStore, inicio"><span className="brand-mark">G6</span><span>G6 <span className="brand-dot">TechStore</span></span></a>
-        <nav className="main-nav" aria-label="Navegación principal"><a href="#productos">Productos</a><a href="#seleccion">Selección</a><a href="#nosotros">Nosotros</a><a href="#reseñas">Reseñas</a><a href="#contacto">Contacto</a></nav>
+        <nav className="main-nav" aria-label="Navegación principal">
+          {NAV_LINKS.map(({ id, label }) => (
+            <a key={id} href={`#${id}`} className={activeSection === id ? 'active' : undefined} aria-current={activeSection === id ? 'location' : undefined}>{label}</a>
+          ))}
+        </nav>
         <div className="header-actions">
-          <a className="admin-link" href="/admin/" aria-label="Panel de administración G6 (solo lectura)">Admin</a>
           <label className="search-box"><Search size={16} aria-hidden="true" /><span className="sr-only">Buscar productos</span><input value={search} onChange={(evento) => setSearch(evento.target.value)} placeholder="Buscar tecnología" /></label>
-          <button id="btnRegistrar" className="account-trigger" onClick={() => cliente ? abrirMiCuenta() : abrirCuenta()} aria-label={cliente ? `Mi cuenta de ${cliente.nombre}` : 'Iniciar sesión'}>
+          <button id="btnRegistrar" className="account-trigger" onClick={() => cliente ? abrirMiCuenta() : abrirCuenta()} aria-label={cliente ? `Abrir Mi Cuenta de ${cliente.nombre} en una pestaña nueva` : 'Iniciar sesión'}>
             <UserRound size={18} aria-hidden="true" />
             <span id="estadoCliente">{cliente ? `Hola, ${cliente.nombre}` : 'Iniciar sesión'}</span>
           </button>
@@ -804,56 +760,8 @@ export function Storefront() {
             {cuentaError && <p className="form-error" role="alert">{cuentaError}</p>}
             <button id="btnEnviarCuenta" className="checkout-button" disabled={cuentaEnviando}>{cuentaEnviando ? 'Un momento…' : otpPendiente ? 'Verificar código' : modoCuenta === 'registro' ? 'Crear cuenta y enviar código' : 'Enviar código'}</button>
           </form>
-          <p className="modal-note">Las cuentas G6 también pueden crearlas el administrador en el CRM. Tu PIN y tu código nunca se guardan en el navegador.</p>
         </div>
       </div>}
-
-      {cuentaPanelOpen && <dialog ref={cuentaPanelRef} className="cart-panel cuenta-panel" aria-labelledby="mi-cuenta-title" onClose={() => { setCuentaPanelOpen(false); setFacturaId(null) }} onClick={(evento) => { if (evento.target === evento.currentTarget) evento.currentTarget.close() }}>
-        <div className="cart-heading"><div><span className="section-kicker">MI CUENTA</span><h2 id="mi-cuenta-title">Hola, {cliente?.nombre}</h2></div><button className="icon-button" aria-label="Cerrar Mi Cuenta" onClick={() => cuentaPanelRef.current?.close()}><X size={21} /></button></div>
-
-        <section className="cuenta-perfil" aria-label="Resumen del perfil">
-          <div><span className="factura-etiqueta">Nombre</span><strong>{cliente?.nombre}</strong></div>
-          <div><span className="factura-etiqueta">Teléfono</span><strong className="admin-mono">{cliente?.telefono}</strong></div>
-          <div><span className="factura-etiqueta">Correo registrado</span><strong>{cliente?.email || 'No registrado'}</strong></div>
-        </section>
-
-        <div className="cuenta-historial-titulo"><h3>Pedidos y facturas</h3><button className="cuenta-refrescar" aria-label="Actualizar pedidos" onClick={() => void cargarHistorial()} disabled={historialCargando}><RefreshCw className={historialCargando ? 'spin' : ''} size={15} /></button></div>
-        {historialError && <p className="checkout-error" role="alert">{historialError}</p>}
-        {historialCargando && <div className="cuenta-estado"><div className="spinner" aria-hidden="true" /><p>Cargando tus pedidos…</p></div>}
-        {!historialCargando && !historial.length && !historialError && (
-          <div className="cuenta-estado"><ShoppingBag size={28} aria-hidden="true" /><p>Aún no tienes pedidos. Cuando compres, aparecerán aquí.</p></div>
-        )}
-        <div className="cuenta-pedidos">
-          {!historialCargando && historial.map((pedido) => (
-            <article className="cuenta-pedido" key={pedido.id} data-testid={`pedido-${pedido.id}`}>
-              <div className="cuenta-pedido-top">
-                <div><strong>#{pedido.id}</strong><span>{formatPrice(pedido.total ?? pedido.monto)}</span></div>
-                <span className={`admin-badge estado-${String(pedido.estado).toLowerCase()}`}>{pedido.estado}</span>
-              </div>
-              <p className="cuenta-pedido-ref">{pedido.referencia || '—'} · {formatFecha(pedido.creadoEn)}</p>
-              {(pedido.items?.length ?? 0) > 0 && (
-                <ul className="cuenta-items">
-                  {pedido.items!.map((item, indice) => (
-                    <li key={`${item.productoId}-${indice}`}>{item.cantidad}× {item.marca ? `${item.marca} ` : ''}{item.nombre} — {formatPrice(item.subtotal)}</li>
-                  ))}
-                </ul>
-              )}
-              <div className="cuenta-pedido-actions">
-                <button className="button-secondary cuenta-factura-btn" aria-label={`Ver factura del pedido ${pedido.id}`} onClick={() => setFacturaId(pedido.id)}><FileText size={14} aria-hidden="true" /> Ver Factura</button>
-                {pedido.estado === 'PENDIENTE' && (
-                  <button className="button-secondary cuenta-cancelar" disabled={cancelandoId === pedido.id} onClick={() => void cancelarDelHistorial(pedido.id)}>
-                    {cancelandoId === pedido.id ? 'Cancelando…' : 'Cancelar pedido'}
-                  </button>
-                )}
-              </div>
-            </article>
-          ))}
-        </div>
-
-        <button id="btnCerrarSesion" className="text-link cuenta-salir" onClick={cerrarSesion}>Cerrar sesión</button>
-      </dialog>}
-
-      <FacturaModal pedidoId={facturaId} onClose={() => setFacturaId(null)} />
 
       {pago && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pago-title">
         <div className="modal-card pago-card"><span className="section-kicker">PAGAYA · G6 TECHSTORE</span><h2 id="pago-title">Cobro #{pago.id}</h2>

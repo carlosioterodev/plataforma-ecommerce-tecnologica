@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { FileText, Printer, X } from 'lucide-react'
 import { fecha, money } from '@/lib/g6-admin-api'
 import { obtenerFactura, type FacturaDigital } from '@/lib/g6-api'
@@ -45,12 +46,14 @@ export function FacturaModal({ pedidoId, onClose }: FacturaModalProps) {
     return () => { activo = false }
   }, [pedidoId])
 
-  if (pedidoId === null) return null
+  if (pedidoId === null || typeof document === 'undefined') return null
 
   const itbms = factura?.impuestos.itbms
   const pago = factura?.pago
 
-  return (
+  // Se monta directamente en <body> para que al imprimir solo quede el
+  // documento: la página de fondo no aporta altura ni genera páginas en blanco.
+  return createPortal(
     <dialog
       ref={dialogRef}
       className="factura-dialog"
@@ -150,6 +153,7 @@ export function FacturaModal({ pedidoId, onClose }: FacturaModalProps) {
           </>
         )}
       </div>
-    </dialog>
+    </dialog>,
+    document.body,
   )
 }

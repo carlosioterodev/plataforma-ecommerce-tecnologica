@@ -83,11 +83,12 @@ Mostrar el cobro **PENDIENTE** en la Billetera. El compañero introduce su PIN y
 ## Minuto 3:10–4:15 · Reembolso, portal del cliente y factura
 
 Mostrar el pedido `PAGADO` en `pedido` con su `cobro_id`, y el producto con stock
-descontado y `reservado=0`. Abrir **Mi Cuenta**:
+descontado y `reservado=0`. Abrir **Mi Cuenta** (se abre en otra pestaña, en `/cuenta/`):
 
 > «Aquí el cliente ve su perfil, su historial con estados, puede cancelar los pedidos
 > `PENDIENTE` y abrir la factura de cualquiera. El teléfono sale de la cookie opaca
-> `g6_cliente_sesion`, no de la URL.»
+> `g6_cliente_sesion`, no de la URL. El portal es una página aparte de la tienda y el
+> servidor devuelve el perfil público en `GET /api/clientes/sesion`, sin PIN.»
 
 Cancelar un pedido pendiente desde el portal y mostrar que PagaYa devuelve el cobro y
 la reserva se libera. Para un pedido pagado, el admin puede reembolsar con
@@ -98,7 +99,9 @@ Abrir «Ver factura»:
 
 > «Factura digital `FAC-2026-000{id}` con comercio G6 TechStore (Panamá, PAB), cliente,
 > líneas, ITBMS del 7 % y pago con PagaYa. El monto cobrado ya incluye el impuesto:
-> base = monto / 1.07. La misma factura está en la pestaña *Facturas* del CRM.»
+> base = monto / 1.07. La misma factura está en la pestaña *Facturas* del CRM.
+> El botón Imprimir / Guardar PDF usa solo CSS de impresión: libera la altura del
+> diálogo y oculta la interfaz, así el PDF sale completo y sin recortes.»
 
 ## Minuto 4:15–5:00 · Cierre y preguntas
 

@@ -158,16 +158,16 @@ El acceso tiene dos pasos: PIN (con botón «Mostrar / Ocultar PIN» dentro del
 campo) y código OTP de 6 dígitos. El paso 2 muestra el correo enmascarado
 devuelto por el servidor; si SMTP está apagado, dice «Correo registrado: ...»
 y el código queda en el log (o en el modal con otp.dev=true). Tras entrar, la
-cabecera muestra «Hola, [Nombre]»
-y abre «Mi Cuenta»: perfil, historial de pedidos con estados, «Cancelar pedido»
-en los PENDIENTES y «Ver Factura» en todos.
+cabecera muestra «Hola, [Nombre]». Al pulsar la cuenta se abre «Mi Cuenta» en una
+pestaña nueva (/cuenta/): perfil, historial de pedidos con estados, «Cancelar
+pedido» en los PENDIENTES y «Ver Factura» en todos.
 
 --------------------------------------------------------------------------------
 4.1) CRM DE SOLO LECTURA (/admin/)
 --------------------------------------------------------------------------------
 
-Abre http://localhost:8085/admin/ (enlace «Admin» en la cabecera de la tienda).
-Escribe el PIN configurado en el servidor (admin.pin). El servidor comprueba el
+Abre http://localhost:8085/admin/ directamente (el CRM no se enlaza desde la tienda
+y lleva noindex). Escribe el PIN configurado en el servidor (admin.pin). El servidor comprueba el
 PIN y devuelve una cookie HttpOnly opaca: el PIN NO se guarda en localStorage ni
 viaja en las peticiones siguientes. Cierra sesión con «Salir».
 

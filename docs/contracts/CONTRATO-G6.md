@@ -72,7 +72,7 @@ pública y el polling son públicos.
 | POST | `/api/clientes/login` | `{telefono, pin}` | `200` cliente sin credenciales (sin cookie; compatibilidad) | `400`, `401`, `429` |
 | POST | `/api/clientes/otp/enviar` | `{telefono, pin, canal?}` (`email` por defecto o `sms`) | `200 {telefono, nombre, canal, entregadoPor, expiraEn, dev}` + `codigo` solo con `otp.dev=true` | `400`, `401`, `429`, `503` |
 | POST | `/api/clientes/otp/verificar` | `{telefono, codigo}` (6 dígitos) | `200 {autenticado:true, telefono, nombre, creadoEn}` + cookie `g6_cliente_sesion` (30 min) | `400`, `401`, `429`, `503` |
-| GET | `/api/clientes/sesion` | cookie `g6_cliente_sesion` | `200 {autenticado, telefono}` | `429`, `503` |
+| GET | `/api/clientes/sesion` | cookie `g6_cliente_sesion` | `200 {autenticado, telefono, nombre, email, creadoEn}` (perfil público; sin PIN) o `{autenticado:false, telefono:null}` | `429`, `503` |
 | POST | `/api/clientes/logout` | cookie `g6_cliente_sesion` | `200 {autenticado:false}` + cookie expirada | `429` |
 | GET | `/api/clientes/{telefono}` | cookie `g6_admin` | `200` cliente sin credenciales (CRM) | `401`, `404`, `429`, `503` |
 | GET | `/api/clientes` | cookie `g6_admin` | `200` últimos 100 clientes (CRM) | `401`, `429`, `503` |
@@ -138,7 +138,7 @@ estructurada para la tienda y el CRM.
 | POST | `/api/clientes/login` | `{telefono, pin}` | `200` cliente sin credenciales (sin cookie; compatibilidad) | `400` formato; `401` teléfono o PIN incorrectos; `429` tras 5 intentos/minuto |
 | POST | `/api/clientes/otp/enviar` | `{telefono, pin, canal?}` (`canal` = `email` por defecto o `sms`) | `200 {telefono, nombre, canal, entregadoPor, expiraEn, dev}` + `codigo` solo si `otp.dev=true` | `400` formato; `401` PIN incorrecto; `429` tras 5 intentos/minuto; `503` BD |
 | POST | `/api/clientes/otp/verificar` | `{telefono, codigo}` (6 dígitos) | `200 {autenticado:true, telefono, nombre, creadoEn}` + `Set-Cookie: g6_cliente_sesion=<token>; HttpOnly; SameSite=Strict; Max-Age=1800` | `400` formato; `401` código incorrecto, agotado o reutilizado; `429`; `503` BD |
-| GET | `/api/clientes/sesion` | cookie `g6_cliente_sesion` | `200 {autenticado, telefono}` | `429`; `503` |
+| GET | `/api/clientes/sesion` | cookie `g6_cliente_sesion` | `200 {autenticado, telefono, nombre, email, creadoEn}` (perfil público; sin PIN) o `{autenticado:false, telefono:null}` | `429`; `503` |
 | GET | `/api/clientes/mis-pedidos` | cookie `g6_cliente_sesion` | `200 {telefono, pedidos:[...]}`; solo los pedidos de ese teléfono, ordenados por id descendente | `401` sin sesión; `405` otro método; `429`; `503` PagaYa/base no responde |
 | POST | `/api/clientes/logout` | cookie `g6_cliente_sesion` | `200 {autenticado:false}` + cookie expirada | `429` |
 | GET | `/api/clientes/{telefono}` | cookie `g6_admin` | `200` cliente sin credenciales (CRM) | `401` sin sesión admin; `404` inexistente; `429`; `503` |
@@ -208,16 +208,19 @@ secretos en `tienda-g6.properties.example`). `otp.dev=true` (modo local) además
 devuelve el código en la respuesta para probar sin correo; en entrega debe ser
 `false`. La caída al log no cambia el contrato ni invalida el código.
 
-En la web, «Iniciar sesión» vive en la **cabecera**, visible sin abrir el
+En la web, «Iniciar sesión» vive en la **cabecera fija**, visible sin abrir el
 carrito. El modal `CUENTA G6` tiene dos pestañas: **Iniciar sesión** (por defecto,
 PIN + OTP) y **Crear cuenta** (nombre completo, teléfono, correo electrónico y
 PIN con botón de mostrar/ocultar). Registrar llama una sola vez a
 `/api/clientes/registro` y ya muestra el paso 2 con el código de 6 dígitos; al
-verificarlo se entra en `Mi Cuenta`. Las cuentas también puede crearlas el
-administrador desde el CRM. El checkout solo permite pagar si hay una cuenta
-activa (`g6Cliente` en `localStorage`); si no la hay, muestra un aviso y abre el
-modal. El modal de cobro pide de nuevo el PIN para autorizar «Cancelar cobro»:
-el navegador nunca lo guarda.
+verificarlo, la cabecera saluda al cliente y la sesión queda en la cookie
+`HttpOnly`. **Mi Cuenta** es una página independiente en `/cuenta/`: el botón de
+la cuenta la abre en una pestaña nueva, fuera de la tienda, y se apoya en
+`GET /api/clientes/sesion` para el perfil público (el navegador solo recuerda
+nombre, teléfono y correo en `localStorage`). El checkout solo permite pagar si
+hay una cuenta activa; si no la hay, muestra un aviso y abre el modal. El modal
+de cobro pide de nuevo el PIN para autorizar «Cancelar cobro»: el navegador
+nunca lo guarda.
 
 ### CRM (`/admin/`)
 

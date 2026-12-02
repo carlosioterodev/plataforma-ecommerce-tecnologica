@@ -25,6 +25,9 @@ with sync_playwright() as p:
     page.locator('#campoTelefonoCuenta').fill('60000001')
     page.locator('#campoPin').fill('1234')
     page.locator('#btnEnviarCuenta').click()
+    page.wait_for_selector('#campoOtp', timeout=10000)
+    page.locator('#campoOtp').fill(page.locator('#codigoDev').inner_text())
+    page.locator('#btnEnviarCuenta').click()
     page.wait_for_selector('#estadoCliente:has-text("Ana Perez")', timeout=10000)
     print('3) cuenta activa:', page.locator('#estadoCliente').inner_text())
 

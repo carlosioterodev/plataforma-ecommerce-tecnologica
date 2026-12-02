@@ -78,9 +78,11 @@ La URL de PagaYa y su API Key viven **únicamente** en
   demo), cookie opaca `HttpOnly`; sesiones CRM y cliente separadas; 5/min por IP
   en login/OTP y en registro público.
 - **Cuenta y CRM:** modal `CUENTA G6` con pestañas **Iniciar sesión** y
-  **Crear cuenta** (nombre, teléfono, correo y PIN con toggle); **Mi Cuenta**
-  muestra perfil, historial, cancelación de pedidos pendientes y facturas. El
-  CRM `/admin/` es de solo lectura salvo el alta de clientes.
+  **Crear cuenta** (nombre, teléfono, correo y PIN con toggle). **Mi Cuenta** es
+  una página independiente en `/cuenta/` que se abre en otra pestaña desde la
+  cabecera fija y muestra perfil, historial, cancelación de pedidos pendientes y
+  facturas. El CRM `/admin/` no se enlaza desde la tienda, lleva `noindex` y es
+  de solo lectura salvo el alta de clientes.
 - **Facturación:** factura digital `FAC-2026-000{id}` con ITBMS panameño del 7 %
   incluido en el cobro (`subtotal = monto / 1.07`), líneas guardadas y pago
   PagaYa; disponible para admin y para el dueño del pedido.

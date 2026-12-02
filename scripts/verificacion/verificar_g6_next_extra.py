@@ -189,7 +189,7 @@ with sync_playwright() as p:
     page.locator('#campoPin').fill('1234')
     page.locator('#btnEnviarCuenta').click()
 
-    # Paso 2 del login: código, destino enmascarado y nota sobre el administrador.
+    # Paso 2 del login: código y destino enmascarado.
     page.wait_for_selector('#campoOtp')
     destino = page.locator('#otpDestino').inner_text()
     print('18e) destino OTP:', destino)
@@ -197,8 +197,6 @@ with sync_playwright() as p:
     prefijo = ('Código de 6 dígitos enviado a' if desafio.get('entregadoPor') == 'email'
                else 'Correo registrado:')
     comprobar('18g) mensaje coherente con la entrega', destino.startswith(prefijo), True)
-    comprobar('18h) cuentas creadas por el administrador',
-              'administrador' in page.locator('.modal-card').inner_text(), True)
     page.locator('#campoOtp').fill(page.locator('#codigoDev').inner_text())
     page.locator('#btnEnviarCuenta').click()
     page.wait_for_selector('#estadoCliente:has-text("Ana Perez")')
@@ -227,42 +225,48 @@ with sync_playwright() as p:
     page.locator('#btnPagarMonto').click()
     page.wait_for_selector('.pago-card')
     page.reload(wait_until='networkidle')
-    page.locator('#btnRegistrar').click()
-    page.wait_for_selector('#mi-cuenta-title')
-    page.wait_for_selector('.cuenta-pedido')
-    comprobar('23a) panel Mi Cuenta', page.locator('#mi-cuenta-title').inner_text(), 'Hola, Ana Perez')
-    perfil = page.locator('.cuenta-perfil').inner_text()
+
+    # Mi Cuenta vive en /cuenta/ y se abre en una pestaña nueva, fuera de la tienda.
+    with page.expect_popup() as popup_info:
+        page.locator('#btnRegistrar').click()
+    cuenta = popup_info.value
+    cuenta.wait_for_load_state('networkidle')
+    comprobar('23-route) Mi Cuenta en pestaña propia', cuenta.url.endswith('/cuenta/'), True)
+    cuenta.wait_for_selector('.cuenta-title-row')
+    cuenta.wait_for_selector('.cuenta-pedido')
+    comprobar('23a) portal Mi Cuenta', cuenta.locator('.cuenta-title-row h1').inner_text(), 'Hola, Ana Perez')
+    perfil = cuenta.locator('.cuenta-perfil').inner_text()
     comprobar('23b) perfil con nombre', 'Ana Perez' in perfil, True)
     comprobar('23c) perfil con teléfono', '60000001' in perfil, True)
     comprobar('23d) perfil con correo', 'ana.perez@test.pa' in perfil, True)
-    badges = page.locator('.cuenta-pedido .admin-badge').all_inner_texts()
+    badges = cuenta.locator('.cuenta-pedido .admin-badge').all_inner_texts()
     comprobar('23e) estados del historial',
               bool(badges) and all(b in ('PAGADO', 'PENDIENTE', 'ANULADO') for b in badges), True)
     comprobar('23f) cancelar solo en PENDIENTE',
-              page.get_by_role('button', name='Cancelar pedido').count(), badges.count('PENDIENTE'))
+              cuenta.get_by_role('button', name='Cancelar pedido').count(), badges.count('PENDIENTE'))
     comprobar('23g) factura en cada pedido',
-              page.get_by_role('button', name='Ver factura del pedido').count(), len(badges))
+              cuenta.get_by_role('button', name='Ver factura del pedido').count(), len(badges))
 
-    page.get_by_role('button', name='Ver factura del pedido').first.click()
-    page.wait_for_selector('#numeroFactura')
+    cuenta.get_by_role('button', name='Ver factura del pedido').first.click()
+    cuenta.wait_for_selector('#numeroFactura')
     comprobar('23h) factura imprimible abierta',
-              page.locator('.factura-dialog').evaluate('(d) => d.open'), True)
-    comprobar('23i) número FAC-2026', page.locator('#numeroFactura').inner_text().startswith('FAC-2026-'), True)
-    totales = page.locator('.factura-totales').inner_text()
+              cuenta.locator('.factura-dialog').evaluate('(d) => d.open'), True)
+    comprobar('23i) número FAC-2026', cuenta.locator('#numeroFactura').inner_text().startswith('FAC-2026-'), True)
+    totales = cuenta.locator('.factura-totales').inner_text()
     comprobar('23j) desglose ITBMS 7%', 'ITBMS' in totales and '7%' in totales, True)
     comprobar('23k) gran total visible',
-              bool(page.locator('[data-testid="factura-gran-total"]').inner_text()), True)
-    comprobar('23l) botón Imprimir / Guardar PDF', page.locator('#btnImprimirFactura').is_visible(), True)
-    page.get_by_role('button', name='Cerrar factura').click()
-    page.wait_for_timeout(300)
-    comprobar('23m) el panel sigue abierto tras imprimir',
-              page.locator('.cuenta-panel').evaluate('(d) => d.open'), True)
+              bool(cuenta.locator('[data-testid="factura-gran-total"]').inner_text()), True)
+    comprobar('23l) botón Imprimir / Guardar PDF', cuenta.locator('#btnImprimirFactura').is_visible(), True)
+    cuenta.get_by_role('button', name='Cerrar factura').click()
+    cuenta.wait_for_timeout(300)
+    comprobar('23m) el portal sigue visible tras imprimir',
+              cuenta.locator('.cuenta-title-row').is_visible(), True)
 
-    pendiente = page.locator('.cuenta-pedido').filter(
-        has=page.get_by_role('button', name='Cancelar pedido')).first
+    pendiente = cuenta.locator('.cuenta-pedido').filter(
+        has=cuenta.get_by_role('button', name='Cancelar pedido')).first
     pendiente.get_by_role('button', name='Cancelar pedido').click()
-    page.wait_for_timeout(900)
-    badges_tras = page.locator('.cuenta-pedido .admin-badge').all_inner_texts()
+    cuenta.wait_for_timeout(900)
+    badges_tras = cuenta.locator('.cuenta-pedido .admin-badge').all_inner_texts()
     comprobar('23n) cancelación desde Mi Cuenta',
               badges_tras.count('ANULADO'), badges.count('ANULADO') + 1)
     browser.close()

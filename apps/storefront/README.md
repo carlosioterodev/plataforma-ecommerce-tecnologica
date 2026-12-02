@@ -12,12 +12,15 @@ con PagaYa se conserva.
 ## Arquitectura (Eje 3 / Eje 4)
 
 - `app/page.tsx`: página estática; no hace fetch en build.
-- `app/admin/page.tsx` + `components/admin-panel.tsx`: CRM de solo lectura en `/admin/`,
-  con pestañas Pedidos, Facturas, Clientes e Inventario y alta de clientes.
-- `components/storefront.tsx`: catálogo, carrito, modal `CUENTA G6` (login/registro en
-  dos pasos), portal `Mi Cuenta`, modal de pago y enlace «Admin».
+- `app/admin/page.tsx` + `components/admin-panel.tsx`: CRM de solo lectura en `/admin/`
+  (`noindex`, sin enlace desde la tienda), con pestañas Pedidos, Facturas, Clientes e
+  Inventario y alta de clientes.
+- `app/cuenta/page.tsx` + `components/cuenta-dashboard.tsx`: portal `Mi Cuenta` en una
+  ruta independiente (`/cuenta/`) que se abre en otra pestaña desde la cabecera.
+- `components/storefront.tsx`: catálogo, carrito, cabecera fija con navegación activa,
+  modal `CUENTA G6` (login/registro en dos pasos) y modal de pago.
 - `components/factura-modal.tsx`: factura digital `FAC-2026-000{id}` con ITBMS 7 % y
-  botón «Imprimir / Guardar PDF».
+  botón «Imprimir / Guardar PDF» (portal a `<body>` y CSS de impresión aislado).
 - `lib/g6-api.ts`: capa same-origin hacia el backend Java:
   `/api/productos`, `/api/clientes/registro`, `/api/clientes/login`,
   `/api/clientes/otp/enviar`, `/api/clientes/otp/verificar`,

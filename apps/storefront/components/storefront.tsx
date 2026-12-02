@@ -2,8 +2,10 @@
 
 import Image from 'next/image'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, Eye, EyeOff, Headphones, Search, ShieldCheck, ShoppingBag, Snowflake, Truck, UserRound, X } from 'lucide-react'
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, Eye, EyeOff, Grid, Headphones, Search, ShieldCheck, ShoppingBag, Snowflake, Truck, UserRound, X } from 'lucide-react'
 import { Nieve } from './nieve'
+import { AsistenteG6 } from './asistente-g6'
+import { Ubicaciones } from './ubicaciones'
 import { cn } from '@/lib/utils'
 import { CLAVE_CLIENTE, guardarCliente, leerCliente } from '@/lib/cliente-local'
 import {
@@ -12,10 +14,12 @@ import {
   crearPedido,
   enviarCodigo,
   obtenerProductos,
+  obtenerMarcas,
   registrarCliente,
   verificarCodigo,
   type ClienteSesion,
   type G6Producto,
+  type G6Marca,
 } from '@/lib/g6-api'
 
 type CartLine = { product: G6Producto; quantity: number }
@@ -29,6 +33,7 @@ const NAV_LINKS = [
   { id: 'seleccion', label: 'Selección' },
   { id: 'nosotros', label: 'Nosotros' },
   { id: 'reseñas', label: 'Reseñas' },
+  { id: 'ubicaciones', label: 'Sucursales' },
   { id: 'contacto', label: 'Contacto' },
 ] as const
 
@@ -39,6 +44,122 @@ const formatPrice = (amount: number | string | undefined) => `B/. ${formatoDiner
 const extensionesImagen: Record<number, string> = { 1: 'png', 14: 'png' }
 function imagenProducto(producto: G6Producto) {
   return `/img/p${producto.id}.${extensionesImagen[producto.id] ?? 'jpg'}`
+}
+
+/** Colores de marca (versión reducida a la paleta oficial de cada fabricante). */
+const COLOR_MARCA: Record<string, string> = {
+  apple: '#1d1d1f',
+  samsung: '#14293d',
+  xiaomi: '#fe4a03',
+  motorola: '#000000',
+  lenovo: '#be112c',
+  hp: '#0066cc',
+  dell: '#005bbb',
+  asus: '#006cc1',
+  sony: '#000000',
+  jbl: '#0066cc',
+  kingston: '#003366',
+  logitech: '#ff4b00',
+  redragon: '#f04e23',
+}
+
+/** Icono de marca como SVG estilizado en el color de la marca. */
+function MarcaIcono({ logo, color }: { logo: string; color: string }) {
+  const svg = (inner: React.ReactNode) => (
+    <svg viewBox="0 0 24 24" style={{ color }} className="marca-svg" aria-hidden="true">
+      {inner}
+    </svg>
+  )
+  switch (logo) {
+    case 'apple':
+      return svg(
+        <>
+          <path fill="currentColor" d="M12 2c-2.4 0-4.6 1-6.2 2.6C4.5 5.7 3.5 8.2 3.5 10.7c0 2.8 1.4 5.2 3.6 6.5 1.5 0.9 3.2 1.4 4.9 1.4s3.4-0.5 4.9-1.4c2.2-1.3 3.6-3.7 3.6-6.5 0-2.5-1-5-3.5-6.6C16.6 3 14.4 2 12 2z" />
+          <path fill="currentColor" d="M12 10c-1.1 0-2-0.9-2-2s0.9-2 2-2 2 0.9 2 2-0.9 2-2 2z" />
+        </>
+      )
+    case 'samsung':
+      return svg(
+        <>
+          <path fill="currentColor" d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />
+          <path fill="currentColor" d="M10 7h4v2h-4zM10 11h4v2h-4zM10 15h4v2h-4z" />
+        </>
+      )
+    case 'xiaomi':
+      return svg(
+        <>
+          <path fill="currentColor" d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" />
+          <path fill="currentColor" d="M8 6l2 4 3-3 2 3L16 6z" />
+        </>
+      )
+    case 'motorola':
+      return svg(
+        <>
+          <path fill="currentColor" d="M12 2c-1.1 0-2.1 0.2-3 0.6L10 4l1 2 2-1 1 1-2 2-1 1-2-1L8 6l1-2C9.9 2.2 11 2 12 2s2.1 0.2 3 0.6c0.6 0.3 1 0.9 1 1.5s-0.4 1.2-1 1.5M12 18c-1.1 0-2.1-0.2-3-0.6l1-2-1-1 2-1-1-2 2-1 1 1 2 1c0.6 0.4 1 1 1 1.5s-0.4 1.1-1 1.5" />
+        </>
+      )
+    case 'lenovo':
+      return svg(
+        <>
+          <path fill="currentColor" d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
+          <path fill="currentColor" d="M9 7h3v3H9zM9 12h3v3H9z" />
+        </>
+      )
+    case 'hp':
+      return svg(
+        <>
+          <path fill="currentColor" d="M7 6h2v2H7zM9 6h2v2H9zM7 10h2v2H7zM9 10h2v2H9zM6 14h4v2H6zM7 12h2v2H7z" />
+        </>
+      )
+    case 'dell':
+      return svg(
+        <>
+          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
+          <path fill="currentColor" d="M7 9h3v1H7zM7 12h3v1H7zM7 15h3v1H7zM9 9v1h1V9zM9 12v1h1v-1zM9 15v1h1v-1z" />
+        </>
+      )
+    case 'asus':
+      return svg(
+        <>
+          <path fill="currentColor" d="M7 4h2v4H7zM10 4h2v12h-2zM15 4h2v6h-2zM15 12h2v4h-2z" />
+        </>
+      )
+    case 'sony':
+      return svg(
+        <>
+          <path fill="currentColor" d="M6 6h12v12H6z" />
+          <path fill="currentColor" d="M10 9h2v2h-2zM12 9h2v2h-2zM10 13h2v2h-2zM12 13h2v2h-2z" />
+        </>
+      )
+    case 'jbl':
+      return svg(
+        <>
+          <path fill="currentColor" d="M6 6h2v12H6zM10 6h2v12h-2zM14 6h2v12h-2z" />
+        </>
+      )
+    case 'kingston':
+      return svg(
+        <>
+          <path fill="currentColor" d="M12 2L18 12l-6 10L6 12zM12 5l3 3L12 11l-3-3zM12 14l3 3L12 20l-3-3z" />
+        </>
+      )
+    case 'logitech':
+      return svg(
+        <>
+          <path fill="currentColor" d="M12 2c-3.3 0-6 2.7-6 6s2.7 6 6 6 6-2.7 6-6-2.7-6-6-6zm0 9c-1.1 0-2-0.9-2-2s0.9-2 2-2 2 0.9 2 2-0.9 2-2 2z" />
+        </>
+      )
+    case 'redragon':
+      return svg(
+        <>
+          <path fill="currentColor" d="M6 6l2 6 6 2 6-2 2-6-4-4zM12 6l2 4 4 2 4-2-2-4z" />
+        </>
+      )
+    default:
+      return svg(
+        <circle cx="12" cy="12" r="9" fill="currentColor" />
+      )
+  }
 }
 
 function descripcionPago(cart: CartLine[]) {
@@ -66,6 +187,9 @@ export function Storefront() {
   const [errorCatalogo, setErrorCatalogo] = useState('')
   const [activeCategory, setActiveCategory] = useState('Todo')
   const [search, setSearch] = useState('')
+  const [marcas, setMarcas] = useState<G6Marca[]>([])
+  const [activeBrand, setActiveBrand] = useState<string | null>(null)
+  const [cargandoMarcas, setCargandoMarcas] = useState(true)
   const [cart, setCart] = useState<CartLine[]>([])
   const [cartOpen, setCartOpen] = useState(false)
   const cartDialogRef = useRef<HTMLDialogElement>(null)
@@ -254,6 +378,16 @@ export function Storefront() {
     }
   }
 
+  async function cargarMarcas() {
+    try {
+      setMarcas(await obtenerMarcas())
+    } catch {
+      /* Marcas opcionales: el catálogo sigue funcionando sin el listado de marcas. */
+    } finally {
+      setCargandoMarcas(false)
+    }
+  }
+
   useEffect(() => {
     setCliente(leerCliente())
     try {
@@ -266,6 +400,7 @@ export function Storefront() {
       /* carrito corrupto: se descarta */
     }
     void cargarProductos()
+    void cargarMarcas()
     return detenerSondeo
   }, [])
 
@@ -289,16 +424,27 @@ export function Storefront() {
     if (cartOpen && cartDialogRef.current && !cartDialogRef.current.open) cartDialogRef.current.showModal()
   }, [cartOpen])
 
+  const brandProducts = useMemo(
+    () => (activeBrand === null ? productos : productos.filter((producto) => producto.marca === activeBrand)),
+    [productos, activeBrand],
+  )
   const categories = useMemo(
-    () => ['Todo', ...Array.from(new Set(productos.map((producto) => producto.categoria || producto.tipo).filter(Boolean)))],
-    [productos],
+    () => ['Todo', ...Array.from(new Set(brandProducts.map((producto) => producto.categoria || producto.tipo).filter(Boolean)))],
+    [brandProducts],
   )
   const visibleProducts = productos.filter((producto) => {
     const categoria = producto.categoria || producto.tipo
     const matchesCategory = activeCategory === 'Todo' || categoria === activeCategory
+    const matchesBrand = activeBrand === null || producto.marca === activeBrand
     const texto = `${producto.nombre} ${producto.marca} ${producto.tipo} ${producto.categoria}`.toLowerCase()
-    return matchesCategory && texto.includes(search.toLowerCase().trim())
+    return matchesCategory && matchesBrand && texto.includes(search.toLowerCase().trim())
   })
+
+  const brandCount = activeBrand === null ? productos.length : brandProducts.length
+
+  useEffect(() => {
+    if (activeBrand) setActiveCategory('Todo')
+  }, [activeBrand])
 
   const itemCount = cart.reduce((total, linea) => total + linea.quantity, 0)
   const subtotal = cart.reduce((total, linea) => total + Number(linea.product.precio) * linea.quantity, 0)
@@ -587,7 +733,16 @@ export function Storefront() {
       <section className="hero" id="inicio" aria-labelledby="hero-title" ref={heroRef}>
         <div className={cn('hero-copy', 'reveal-on-load')}>
           <div className="eyebrow"><span className="eyebrow-line" /> Tecnología bien elegida <span className="eyebrow-line" /></div>
-          <h1 id="hero-title" className="reveal-on-load">Lo que viene,<br /><span>ya está aquí.</span></h1>
+          <h1 id="hero-title" className="reveal-on-load">
+            <svg className="hero-title-tree" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#16a34a" d="M12 4l-4 6h8z" />
+              <path fill="#16a34a" d="M12 8l-5 6h10z" />
+              <path fill="#16a34a" d="M12 12l-6 6h12z" />
+              <path fill="#a16207" d="M11 18h2v4z" />
+              <path fill="#f59e0b" d="M12 6l-1 2h2z" />
+            </svg>
+            Lo que viene,<br /><span>ya está aquí.</span>
+          </h1>
           <p>Tecnología útil, diseño inteligente y productos seleccionados para hacer más simple cada día. Con stock real y pago seguro.</p>
           <a className={cn('button-primary', 'reveal-on-load')} ref={heroCTARef} href="#productos">Descubrir selección <ArrowDownRight size={17} aria-hidden="true" /></a>
           <div className="hero-index"><span>01 / 03</span><div className="hero-index-line"><i /></div><span>G6 TECHSTORE · PANAMÁ</span></div>
@@ -597,6 +752,39 @@ export function Storefront() {
       </section>
 
       <section className="benefit-strip" aria-label="Beneficios de compra"><div><Truck size={19} aria-hidden="true" /><span>Envíos a todo Panamá</span></div><div><ShieldCheck size={19} aria-hidden="true" /><span>Paga con PagaYa</span></div><div><UserRound size={19} aria-hidden="true" /><span>Cuenta activa para comprar</span></div><div><Check size={19} aria-hidden="true" /><span>Stock reservado al pagar</span></div></section>
+
+      <section className={cn('brand-section', 'reveal-scroll', revealedSections.has('productos') ? 'revealed' : '')} id="marcas" aria-labelledby="brand-title">
+        <div className="brand-header">
+          <div>
+            <span className="section-kicker">FILTRAR POR MARCAS</span>
+            <h2 id="brand-title">Elige una marca <em>para explorar.</em></h2>
+          </div>
+          {activeBrand !== null && (
+            <>
+              <p className="brand-subtitulo">
+                Mostrando productos de <strong>{activeBrand}</strong> ({brandCount} disponibles)
+              </p>
+              <button className="text-link" onClick={() => setActiveBrand(null)} aria-label="Limpiar filtro de marca">
+                X Limpiar marca <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            </>
+          )}
+        </div>
+        <div className="brand-list" role="list" aria-label="Filtrar por marca">
+          <button key="todas" className={cn('brand-chip', activeBrand === null ? 'brand-chip--active' : '')} onClick={() => setActiveBrand(null)} aria-pressed={activeBrand === null}>
+            <div className="brand-icon marca-todas"><Grid size={20} aria-hidden="true" /></div>
+            <span>Todas las marcas</span>
+            <span className="brand-count">{productos.length} productos</span>
+          </button>
+          {marcas.map((marca) => (
+            <button key={marca.marca} className={cn('brand-chip', activeBrand === marca.marca ? 'brand-chip--active' : '')} onClick={() => setActiveBrand(marca.marca)} aria-pressed={activeBrand === marca.marca}>
+              <div className="brand-icon" style={{ backgroundColor: COLOR_MARCA[marca.logo] ?? '#666' }}>{MarcaIcono({ logo: marca.logo, color: 'white' })}</div>
+              <span>{marca.marca}</span>
+              <span className="brand-count">{marca.cantidad} producto{marca.cantidad !== 1 ? 's' : ''}</span>
+            </button>
+          ))}
+        </div>
+      </section>
 
       <section className={cn('catalog-section', 'reveal-scroll', revealedSections.has('productos') ? 'revealed' : '')} id="productos" aria-labelledby="catalog-title">
         <div className="section-heading"><div><span className="section-kicker">01 — ELIGE TU PRÓXIMO FAVORITO</span><h2 id="catalog-title">Tecnología, <em>bien elegida.</em></h2></div><p>Menos ruido. Más cosas que realmente te hacen la vida mejor.</p></div>
@@ -657,6 +845,8 @@ export function Storefront() {
           ))}
         </div>
       </section>
+
+      <Ubicaciones revealed={revealedSections.has('ubicaciones')} />
 
       <section className={cn('contact-section', 'reveal-scroll', revealedSections.has('contacto') ? 'revealed' : '')} id="contacto" aria-labelledby="contact-title">
         <div className="contact-wrapper">
@@ -720,7 +910,9 @@ export function Storefront() {
         <span>{nieveActiva ? 'Nieve: ON' : 'Nieve: OFF'}</span>
       </button>
 
-      <footer className="site-footer" id="nosotros"><a className="brand footer-brand" href="#inicio"><span className="brand-mark">G6</span><span>G6 <span className="brand-dot">TechStore</span></span></a><nav className="footer-nav" aria-label="Enlaces rápidos"><a href="#reseñas">Reseñas</a><a href="#contacto">Contacto</a><a href="#productos">Productos</a></nav><p>Un futuro un poco más fácil,<br />un dispositivo a la vez.</p><div className="footer-end"><span className="footer-copy">© 2026 G6 TECHSTORE · PANAMÁ</span></div></footer>
+      <AsistenteG6 />
+
+      <footer className="site-footer" id="nosotros"><a className="brand footer-brand" href="#inicio"><span className="brand-mark">G6</span><span>G6 <span className="brand-dot">TechStore</span></span></a><nav className="footer-nav" aria-label="Enlaces rápidos"><a href="#reseñas">Reseñas</a><a href="#contacto">Contacto</a><a href="#productos">Productos</a></nav><p>Un futuro un poco más fácil,<br />un dispositivo a la vez.</p><div className="footer-end"><span className="footer-copy">© 2026 G6 TECHSTORE · PANAMÁ</span><svg className="footer-title-tree" viewBox="0 0 14 14" aria-hidden="true"><path fill="#16a34a" d="M7 2l-2 3h4z" /><path fill="#16a34a" d="M7 4l-3 3h6z" /><path fill="#a16207" d="M6.5 10h1v2z" /><path fill="#f59e0b" d="M7 4l-0.5 1h1z" /></svg></div></footer>
 
       {cartOpen && <dialog ref={cartDialogRef} className="cart-panel" aria-labelledby="cart-title" onClose={() => setCartOpen(false)} onClick={(evento) => { if (evento.target === evento.currentTarget) evento.currentTarget.close() }}>
         <div className="cart-heading"><div><span className="section-kicker">TU SELECCIÓN</span><h2 id="cart-title">La bolsa <span>({itemCount})</span></h2></div><button className="icon-button" aria-label="Cerrar carrito" onClick={() => cartDialogRef.current?.close()}><X size={21} /></button></div>

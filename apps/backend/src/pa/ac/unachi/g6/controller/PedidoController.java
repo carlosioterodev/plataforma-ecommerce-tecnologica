@@ -93,8 +93,15 @@ public class PedidoController extends ManejadorBase {
                         "apiKeyConfigurada", pagaYa.tieneApiKey()));
 
             case "productos":
-                if (s.size() != 2 || !m.equals("GET")) return metodoNoPermitido(p);
-                return Respuesta.ok(inventario.listarProductos());
+                if (!m.equals("GET")) return metodoNoPermitido(p);
+                if (s.size() == 2) {
+                    String marca = p.parametro("marca");
+                    return Respuesta.ok(inventario.listarProductos(marca));
+                }
+                if (s.size() == 3 && "marcas".equals(s.get(2))) {
+                    return Respuesta.ok(inventario.listarMarcas());
+                }
+                return metodoNoPermitido(p);
 
             case "pedidos":
                 return pedidos(p, s, m);

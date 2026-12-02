@@ -17,6 +17,13 @@ export type G6Producto = {
   tipo: string
 }
 
+/** Marca del catálogo con su cantidad de productos y clave de icono. */
+export type G6Marca = {
+  marca: string
+  cantidad: number
+  logo: string
+}
+
 export type ClienteSesion = {
   telefono: string
   nombre: string
@@ -162,10 +169,18 @@ function urlApi(ruta: string): string {
   return ruta
 }
 
-export async function obtenerProductos(): Promise<G6Producto[]> {
-  const respuesta = await fetch(urlApi('/api/productos'), { cache: 'no-store' })
+export async function obtenerProductos(marca?: string): Promise<G6Producto[]> {
+  const ruta = marca ? `/api/productos?marca=${encodeURIComponent(marca)}` : '/api/productos'
+  const respuesta = await fetch(urlApi(ruta), { cache: 'no-store' })
   const datos = await leerJson<G6Producto[] | { productos?: G6Producto[] }>(respuesta)
   return Array.isArray(datos) ? datos : datos.productos ?? []
+}
+
+/** Marcas presentes en el inventario con su cantidad de productos. */
+export async function obtenerMarcas(): Promise<G6Marca[]> {
+  const respuesta = await fetch(urlApi('/api/productos/marcas'), { cache: 'no-store' })
+  const datos = await leerJson<G6Marca[] | { marcas?: G6Marca[] }>(respuesta)
+  return Array.isArray(datos) ? datos : (datos.marcas ?? [])
 }
 
 /**

@@ -86,6 +86,11 @@ La URL de PagaYa y su API Key viven **únicamente** en
 - **Facturación:** factura digital `FAC-2026-000{id}` con ITBMS panameño del 7 %
   incluido en el cobro (`subtotal = monto / 1.07`), líneas guardadas y pago
   PagaYa; disponible para admin y para el dueño del pedido.
+- **Sucursales:** mapa SVG interactivo de Panamá con cinco sedes y la casa matriz
+  en David, Chiriquí; cada punto muestra dirección, horario, teléfono y correo.
+- **Asistente virtual:** botón flotante con chat guionizado de demostración para
+  envíos, PagaYa, sucursales, horarios y garantías; no consulta pedidos ni datos
+  reales de clientes.
 
 ## Inicio rápido y puesta en marcha
 

@@ -21,6 +21,12 @@ con PagaYa se conserva.
   modal `CUENTA G6` (login/registro en dos pasos) y modal de pago.
 - `components/factura-modal.tsx`: factura digital `FAC-2026-000{id}` con ITBMS 7 % y
   botón «Imprimir / Guardar PDF» (portal a `<body>` y CSS de impresión aislado).
+- `components/ubicaciones.tsx`: sección «Sucursales» con mapa SVG interactivo de
+  Panamá y cinco sedes; la casa matriz es David, Chiriquí, y cada punto muestra
+  dirección, horario, teléfono y correo.
+- `components/asistente-g6.tsx`: asistente virtual flotante de demostración con
+  respuestas guionizadas sobre envíos, PagaYa, sucursales y garantías; declara que
+  no consulta pedidos ni datos reales.
 - `lib/g6-api.ts`: capa same-origin hacia el backend Java:
   `/api/productos`, `/api/clientes/registro`, `/api/clientes/login`,
   `/api/clientes/otp/enviar`, `/api/clientes/otp/verificar`,

@@ -43,29 +43,62 @@ public class InventarioRepository {
 
     /** Catálogo que consume la página: incluye disponible y la alerta de stock bajo. */
     public List<Map<String, Object>> listarProductos() {
+        return listarProductos(null);
+    }
+
+    /**
+     * Catálogo filtrado por marca (búsqueda insensible a mayúsculas). Cuando
+     * {@code marca} es {@code null} o vacía devuelve todos los productos.
+     */
+    public List<Map<String, Object>> listarProductos(String marca) {
+        boolean filtro = marca != null && !marca.trim().isEmpty();
         String sql = "SELECT id, nombre, marca, precio, (stock - reservado) AS disponible, "
                 + "stock, reservado, umbral_alerta, rating, categoria, tipo "
-                + "FROM producto ORDER BY id";
+                + "FROM producto"
+                + (filtro ? " WHERE marca ILIKE ?" : "")
+                + " ORDER BY id";
+        List<Map<String, Object>> lista = new ArrayList<Map<String, Object>>();
+        try (Connection con = conectar();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            if (filtro) ps.setString(1, "%" + marca.trim() + "%");
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    int disponible = rs.getInt("disponible");
+                    int umbral = rs.getInt("umbral_alerta");
+                    lista.add(Json.mapa(
+                            "id", rs.getLong("id"),
+                            "nombre", rs.getString("nombre"),
+                            "marca", rs.getString("marca"),
+                            "precio", rs.getBigDecimal("precio").setScale(2),
+                            "stock", disponible,
+                            "stockTotal", rs.getInt("stock"),
+                            "reservado", rs.getInt("reservado"),
+                            "stockBajo", disponible <= umbral,
+                            "umbralAlerta", umbral,
+                            "rating", rs.getBigDecimal("rating"),
+                            "categoria", rs.getString("categoria"),
+                            "tipo", rs.getString("tipo")));
+                }
+            }
+            return lista;
+        } catch (SQLException e) {
+            throw noDisponible(e);
+        }
+    }
+
+    /** Marcas presentes en el inventario con su cantidad de productos. */
+    public List<Map<String, Object>> listarMarcas() {
+        String sql = "SELECT marca, COUNT(*) AS cantidad FROM producto GROUP BY marca ORDER BY marca";
         List<Map<String, Object>> lista = new ArrayList<Map<String, Object>>();
         try (Connection con = conectar();
              PreparedStatement ps = con.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
-                int disponible = rs.getInt("disponible");
-                int umbral = rs.getInt("umbral_alerta");
+                String m = rs.getString("marca");
                 lista.add(Json.mapa(
-                        "id", rs.getLong("id"),
-                        "nombre", rs.getString("nombre"),
-                        "marca", rs.getString("marca"),
-                        "precio", rs.getBigDecimal("precio").setScale(2),
-                        "stock", disponible,
-                        "stockTotal", rs.getInt("stock"),
-                        "reservado", rs.getInt("reservado"),
-                        "stockBajo", disponible <= umbral,
-                        "umbralAlerta", umbral,
-                        "rating", rs.getBigDecimal("rating"),
-                        "categoria", rs.getString("categoria"),
-                        "tipo", rs.getString("tipo")));
+                        "marca", m,
+                        "cantidad", rs.getInt("cantidad"),
+                        "logo", m.toLowerCase().replaceAll("[^a-z0-9]", "")));
             }
             return lista;
         } catch (SQLException e) {

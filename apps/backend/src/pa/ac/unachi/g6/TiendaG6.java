@@ -194,6 +194,10 @@ public class TiendaG6 {
         if (r.endsWith(".jpg") || r.endsWith(".jpeg")) return "image/jpeg";
         if (r.endsWith(".svg")) return "image/svg+xml";
         if (r.endsWith(".ico")) return "image/x-icon";
+        if (r.endsWith(".mp3")) return "audio/mpeg";
+        if (r.endsWith(".wav")) return "audio/wav";
+        if (r.endsWith(".ogg")) return "audio/ogg";
+        if (r.endsWith(".m4a")) return "audio/mp4";
         return "text/plain; charset=UTF-8";
     }
 }

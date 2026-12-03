@@ -16,6 +16,7 @@ import {
   enviarCodigo,
   obtenerProductos,
   obtenerMarcas,
+  obtenerSesionCliente,
   registrarCliente,
   verificarCodigo,
   type ClienteSesion,
@@ -289,14 +290,53 @@ export function Storefront() {
     return () => observer.disconnect()
   }, [])
 
-  // Otra pestaña (p. ej. /cuenta/) puede iniciar o cerrar sesión: sincronizamos la cabecera.
-  useEffect(() => {
-    const sincronizar = (evento: StorageEvent) => {
-      if (evento.key === null || evento.key === CLAVE_CLIENTE) setCliente(leerCliente())
+  // La cabecera solo muestra sesión si el servidor la reconoce. localStorage puede
+  // quedar obsoleto (cookie vencida, backend reiniciado u otra pestaña), así que se
+  // revalida al montar, al recuperar el foco y cuando cambia g6Cliente.
+  const validandoSesionRef = useRef(false)
+  const validarSesionCliente = useCallback(async () => {
+    if (validandoSesionRef.current) return
+    validandoSesionRef.current = true
+    try {
+      const sesion = await obtenerSesionCliente()
+      if (!sesion.autenticado || !sesion.telefono) {
+        guardarCliente(null)
+        setCliente(null)
+        return
+      }
+      const local = leerCliente()
+      const perfil: ClienteSesion = {
+        telefono: sesion.telefono,
+        nombre: sesion.nombre || local?.nombre || sesion.telefono,
+        email: sesion.email ?? local?.email ?? null,
+        creadoEn: sesion.creadoEn ?? local?.creadoEn,
+      }
+      guardarCliente(perfil)
+      setCliente(perfil)
+    } catch {
+      /* Sin conexión: conservamos el perfil y reintentamos al recuperar el foco. */
+    } finally {
+      validandoSesionRef.current = false
     }
-    window.addEventListener('storage', sincronizar)
-    return () => window.removeEventListener('storage', sincronizar)
   }, [])
+
+  useEffect(() => {
+    void validarSesionCliente()
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') void validarSesionCliente()
+    }
+    const sincronizar = (evento: StorageEvent) => {
+      if (evento.key === null || evento.key === CLAVE_CLIENTE) void validarSesionCliente()
+    }
+    window.addEventListener('focus', alVolver)
+    document.addEventListener('visibilitychange', alVolver)
+    window.addEventListener('storage', sincronizar)
+    return () => {
+      window.removeEventListener('focus', alVolver)
+      document.removeEventListener('visibilitychange', alVolver)
+      window.removeEventListener('storage', sincronizar)
+    }
+  }, [validarSesionCliente])
 
   const [nota, setNota] = useState('')
   const [checkoutError, setCheckoutError] = useState('')
@@ -390,7 +430,6 @@ export function Storefront() {
   }
 
   useEffect(() => {
-    setCliente(leerCliente())
     try {
       const crudo = localStorage.getItem(CLAVE_CARRITO)
       const datos = crudo ? (JSON.parse(crudo) as Array<{ id: number; quantity: number }>) : []

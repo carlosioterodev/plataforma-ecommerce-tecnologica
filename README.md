@@ -91,6 +91,10 @@ La URL de PagaYa y su API Key viven **únicamente** en
 - **Asistente virtual:** botón flotante con chat guionizado de demostración para
   envíos, PagaYa, sucursales, horarios y garantías; no consulta pedidos ni datos
   reales de clientes.
+- **Mensajes de voz:** tres audios MP3 integrados con un reproductor accesible:
+  bienvenida en el hero, guía de ayuda en Contacto y despedida en el pie. Sin
+  autoplay, con transcripción accesible y un solo audio activo a la vez; los
+  archivos viven en `apps/storefront/public/audio/`.
 
 ## Inicio rápido y puesta en marcha
 

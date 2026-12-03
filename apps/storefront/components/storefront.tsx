@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, Eye, EyeOff, Grid, Headphones, Search, ShieldCheck, ShoppingBag, Snowflake, Truck, UserRound, X } from 'lucide-react'
 import { Nieve } from './nieve'
 import { AsistenteG6 } from './asistente-g6'
+import { AudioMensaje } from './audio-mensaje'
 import { Ubicaciones } from './ubicaciones'
 import { cn } from '@/lib/utils'
 import { CLAVE_CLIENTE, guardarCliente, leerCliente } from '@/lib/cliente-local'
@@ -745,6 +746,14 @@ export function Storefront() {
           </h1>
           <p>Tecnología útil, diseño inteligente y productos seleccionados para hacer más simple cada día. Con stock real y pago seguro.</p>
           <a className={cn('button-primary', 'reveal-on-load')} ref={heroCTARef} href="#productos">Descubrir selección <ArrowDownRight size={17} aria-hidden="true" /></a>
+          <AudioMensaje
+            className="reveal-on-load"
+            src="/audio/bienvenida.mp3"
+            titulo="Bienvenida"
+            descripcion="«¡Hola! Bienvenidos a G6 TechStore.»"
+            segundos={3.24}
+            variante="hero"
+          />
           <div className="hero-index"><span>01 / 03</span><div className="hero-index-line"><i /></div><span>G6 TECHSTORE · PANAMÁ</span></div>
         </div>
         <div className="hero-visual"><Image className={cn('hero-image', 'reveal-on-load')} ref={heroImageRef} src="/tech-hero.png" alt="Laptop y audífonos sobre una base de estudio" fill priority sizes="(max-width: 760px) 100vw, 58vw" /><div className="hero-sticker floating-badge"><span>felices<br />fiestas</span><ArrowUpRight size={16} aria-hidden="true" /></div><div className="hero-caption"><span>TECNOLOGÍA CON INTENCIÓN</span><span>PA · 2026</span></div></div>
@@ -872,6 +881,13 @@ export function Storefront() {
                 <span>Lunes a viernes, 9:00 a.m. – 6:00 p.m. (hora de Panamá).</span>
               </div>
             </div>
+            <AudioMensaje
+              className="contact-audio"
+              src="/audio/si-requiere-ayuda.mp3"
+              titulo="¿Necesitas ayuda?"
+              descripcion="Si necesitas ayuda, contáctanos o comunícate con el asistente virtual."
+              segundos={4.52}
+            />
           </div>
 
           <div className="contact-form-card">
@@ -912,7 +928,7 @@ export function Storefront() {
 
       <AsistenteG6 />
 
-      <footer className="site-footer" id="nosotros"><a className="brand footer-brand" href="#inicio"><span className="brand-mark">G6</span><span>G6 <span className="brand-dot">TechStore</span></span></a><nav className="footer-nav" aria-label="Enlaces rápidos"><a href="#reseñas">Reseñas</a><a href="#contacto">Contacto</a><a href="#productos">Productos</a></nav><p>Un futuro un poco más fácil,<br />un dispositivo a la vez.</p><div className="footer-end"><span className="footer-copy">© 2026 G6 TECHSTORE · PANAMÁ</span><svg className="footer-title-tree" viewBox="0 0 14 14" aria-hidden="true"><path fill="#16a34a" d="M7 2l-2 3h4z" /><path fill="#16a34a" d="M7 4l-3 3h6z" /><path fill="#a16207" d="M6.5 10h1v2z" /><path fill="#f59e0b" d="M7 4l-0.5 1h1z" /></svg></div></footer>
+      <footer className="site-footer" id="nosotros"><a className="brand footer-brand" href="#inicio"><span className="brand-mark">G6</span><span>G6 <span className="brand-dot">TechStore</span></span></a><nav className="footer-nav" aria-label="Enlaces rápidos"><a href="#reseñas">Reseñas</a><a href="#contacto">Contacto</a><a href="#productos">Productos</a></nav><p>Un futuro un poco más fácil,<br />un dispositivo a la vez.</p><div className="footer-end"><AudioMensaje src="/audio/despedida.mp3" titulo="Despedida" descripcion="«Gracias por visitar G6 TechStore.»" segundos={2.93} variante="pie" /><span className="footer-copy">© 2026 G6 TECHSTORE · PANAMÁ</span><svg className="footer-title-tree" viewBox="0 0 14 14" aria-hidden="true"><path fill="#16a34a" d="M7 2l-2 3h4z" /><path fill="#16a34a" d="M7 4l-3 3h6z" /><path fill="#a16207" d="M6.5 10h1v2z" /><path fill="#f59e0b" d="M7 4l-0.5 1h1z" /></svg></div></footer>
 
       {cartOpen && <dialog ref={cartDialogRef} className="cart-panel" aria-labelledby="cart-title" onClose={() => setCartOpen(false)} onClick={(evento) => { if (evento.target === evento.currentTarget) evento.currentTarget.close() }}>
         <div className="cart-heading"><div><span className="section-kicker">TU SELECCIÓN</span><h2 id="cart-title">La bolsa <span>({itemCount})</span></h2></div><button className="icon-button" aria-label="Cerrar carrito" onClick={() => cartDialogRef.current?.close()}><X size={21} /></button></div>
